@@ -605,12 +605,7 @@ function NuevoCliente() {
                         readOnly
                         autoComplete="off"
                         value={prospecto.aduanas || ""}
-                        onChange={(e) =>
-                          setProspecto({
-                            ...prospecto,
-                            aduanas: e.target.value,
-                          })
-                        }
+                        title={prospecto.aduanas || ""}
                       />
                     </div>
 

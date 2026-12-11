@@ -101,77 +101,67 @@ function Workflow({ estatusHistorial }) {
 
   const pasos = [
     {
-      nombre: "Prospeccion",
-      icono: <FaUserPlus size={20} />,
+      nombre: "Prospección",
+      icono: <FaUserPlus />,
       ...fechasProspecto,
       estado: estadoProspecto,
     },
     {
-      nombre: "Cotizacion",
-      icono: <FaFileInvoiceDollar size={20} />,
+      nombre: "Cotización",
+      icono: <FaFileInvoiceDollar />,
       ...fechasCotizacion,
       estado: estadoCotizacion,
     },
     {
       nombre: "Intermedio",
-      icono: <FaHourglassHalf size={20} />,
+      icono: <FaHourglassHalf />,
       ...fechasIntermedio,
       estado: estadoIntermedio,
     },
     {
       nombre: "Altas",
-      icono: <FaAddressCard size={20} />,
+      icono: <FaAddressCard />,
       ...fechasAltas,
-      estado: estadoAltas,
+      // Altas es la etapa final: si el prospecto llegó, el proceso está concluido
+      estado: estadoAltas ? "completado" : null,
     },
   ];
 
+  const TEXTO_ESTADO = {
+    completado: "Completado",
+    actual: "En curso",
+  };
+
+  const fecha = (f) =>
+    f ? new Date(f).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" }) : null;
+
   return (
-    <div className="workflow-card">
-      <div className="workflow">
-        {pasos.map((paso, index) => (
-          <div key={index} className="workflow-step">
-            <div
-              className="workflow-circle"
-              style={{
-                backgroundColor:
-                  paso.estado === "completado"
-                    ? "#198754"
-                    : paso.estado === "actual"
-                      ? "#ffc107"
-                      : "#adb5bd",
-              }}
-            >
-              {paso.icono}
+    <ol className="wf-pasos" aria-label="Etapas del prospecto">
+      {pasos.map((paso, index) => {
+        const estado = paso.estado ?? "pendiente";
+        const inicio = fecha(paso.fechaInicio);
+        const final = fecha(paso.fechaFinal);
+
+        return (
+          <li key={index} className={`wf-paso wf-${estado}`}>
+            <div className="wf-marcador">
+              <span className="wf-icono">{paso.icono}</span>
             </div>
 
-            <div className="workflow-title">{paso.nombre}</div>
-
-            <div className="workflow-date">
-              <span className="fw-bolder"> Fecha de Inicio </span> {""}{" "}
-              {paso.fechaInicio
-                ? new Date(paso.fechaInicio).toLocaleDateString("es-MX")
-                : "--"}
+            <div className="wf-texto">
+              <span className="wf-nombre">{paso.nombre}</span>
+              <span className="wf-estado">{TEXTO_ESTADO[estado] ?? "Sin iniciar"}</span>
+              {inicio && (
+                <span className="wf-fechas">
+                  {inicio}
+                  {final && final !== inicio && <> → {final}</>}
+                </span>
+              )}
             </div>
-
-            <div className="workflow-date">
-              <span className="fw-bolder"> Fecha final </span> {""}{" "}
-              {paso.fechaFinal
-                ? new Date(paso.fechaFinal).toLocaleDateString("es-MX")
-                : "--"}
-            </div>
-
-            {paso.responsable && (
-              <div className="workflow-user">{paso.responsable}</div>
-            )}
-
-            {paso.numero && (
-              <div className="workflow-oc">OC: {paso.numero}</div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
