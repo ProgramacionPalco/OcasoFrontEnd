@@ -10,6 +10,7 @@ import {
     FaTimesCircle,
     FaArrowLeft
 } from "react-icons/fa";
+import { alertaError, alertaExito, mensajeDeError } from "../../utils/alertas";
 
 
 function DetalleAprobacion() {
@@ -63,7 +64,7 @@ function DetalleAprobacion() {
                 observaciones: observaciones
             });
 
-            alert("Requisición aprobada correctamente.");
+            await alertaExito("Requisición aprobada", "La requisición se aprobó correctamente.");
 
             navigate("/compras/aprobaciones");
 
@@ -72,9 +73,9 @@ function DetalleAprobacion() {
 
             console.error(error);
 
-            alert(
-                error.response?.data?.message ||
-                "No fue posible aprobar la requisición."
+            alertaError(
+                "No fue posible aprobar",
+                mensajeDeError(error, "No fue posible aprobar la requisición.")
             );
 
         }
@@ -142,7 +143,7 @@ function DetalleAprobacion() {
 
             console.error(error);
 
-            alert("No fue posible abrir el documento.");
+            alertaError("Documento no disponible", "No fue posible abrir el documento.");
 
         }
     };

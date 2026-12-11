@@ -11,6 +11,7 @@ import {
   FaSave,
   FaTimes,
 } from "react-icons/fa";
+import { alertaAviso, alertaError, confirmar, mensajeDeError } from "../../utils/alertas";
 
 function CatalogoEjecutivosVentas() {
 
@@ -40,7 +41,7 @@ useEffect(() => {
 const guardarEjecutivo = async () => {
 
     if (!ejecutivoForm.nombre || !ejecutivoForm.correo) {
-        alert("Nombre y correo son obligatorios");
+        alertaAviso("Faltan datos", "Nombre y correo son obligatorios.");
         return;
     }
 
@@ -83,7 +84,7 @@ const guardarEjecutivo = async () => {
 
     } catch (error) {
         console.error(error);
-        alert("Error al guardar ejecutivo");
+        alertaError("Error al guardar", mensajeDeError(error, "No fue posible guardar el ejecutivo."));
     }
 };
 
@@ -101,7 +102,7 @@ const editarEjecutivo = (ejecutivo) => {
 
 const eliminarEjecutivo = async (id) => {
 
-    if (!window.confirm("¿Eliminar ejecutivo?")) return;
+    if (!(await confirmar("¿Eliminar ejecutivo?", "Esta acción no se puede deshacer.", "Sí, eliminar"))) return;
 
     try {
 
@@ -113,7 +114,7 @@ const eliminarEjecutivo = async (id) => {
 
         console.error(error);
 
-        alert("Error al eliminar");
+        alertaError("Error al eliminar", mensajeDeError(error, "No fue posible eliminar el ejecutivo."));
 
     }
 

@@ -25,9 +25,14 @@ import {
     FaFileAlt,
     FaExclamationTriangle
 } from "react-icons/fa";
+import { alertaAviso, alertaError, alertaExito, mensajeDeError } from "../../utils/alertas";
 
 // La API serializa en camelCase: "RFC" llega como "rfc". Se aceptan ambas formas.
 const rfcDe = (p) => p?.rfc ?? p?.RFC ?? "";
+
+// Al entrar a un campo numérico se selecciona su contenido: lo que se escriba
+// reemplaza el valor (evita que "1" quede como "10" con el 0 anterior)
+const seleccionarTexto = (e) => e.target.select();
 
 const etiquetaProveedor = (p) => {
     const rfc = rfcDe(p);
@@ -58,7 +63,7 @@ export default function NuevaRequisicion() {
         {
             cantidad:1,
             concepto:"",
-            precioUnitario:0,
+            precioUnitario:"",
             iva:0,
             total:0
         }
@@ -173,7 +178,7 @@ export default function NuevaRequisicion() {
             {
                 cantidad:1,
                 concepto:"",
-                precioUnitario:0,
+                precioUnitario:"",
                 iva:0,
                 total:0
             }
@@ -197,15 +202,10 @@ export default function NuevaRequisicion() {
        
         const copia = [...detalles];
 
-        if(
-            campo === "cantidad" ||
-            campo === "precioUnitario"
-        ){
-            copia[index][campo] = Number(valor);
-        }
-        else{
-            copia[index][campo] = valor;
-        }
+        // Cantidad y precio se guardan tal como se escriben (texto) para que el campo
+        // se pueda dejar vacío; con Number("") el 0 regresaba y no se podía borrar.
+        // Los cálculos y el guardado convierten a número.
+        copia[index][campo] = valor;
 
         const cantidad =
             Number(copia[index].cantidad || 0);
@@ -321,7 +321,7 @@ export default function NuevaRequisicion() {
 
     const guardarPreregistroProveedor = async () => {
         if (!datosProveedor.nombre.trim() && !datosProveedor.razonSocial.trim()) {
-            alert("Ingresa el nombre o la razón social del proveedor.");
+            alertaAviso("Faltan datos", "Ingresa el nombre o la razón social del proveedor.");
             return;
         }
 
@@ -360,15 +360,14 @@ export default function NuevaRequisicion() {
 
             setMostrarPreregistro(false);
 
-            alert("Proveedor preregistrado correctamente.");
+            alertaExito("Proveedor preregistrado", "El proveedor se registró correctamente.");
         }
         catch (error) {
             console.error("Error al preregistrar proveedor:", error);
 
-            alert(
-                error.response?.data?.mensaje ||
-                error.response?.data?.message ||
-                "No fue posible registrar el proveedor."
+            alertaError(
+                "No fue posible registrar el proveedor",
+                mensajeDeError(error, "Intenta de nuevo en unos momentos.")
             );
         }
     };
@@ -471,14 +470,20 @@ export default function NuevaRequisicion() {
                 );
             }
 
-            alert(
-                `Requisición ${response.data.idRequisicion} creada correctamente`
+            alertaExito(
+                "Requisición creada",
+                `La requisición REQ-${response.data.idRequisicion} se creó correctamente.`
             );
 
         }
         catch(error){
 
             console.error(error);
+
+            alertaError(
+                "No fue posible guardar la requisición",
+                mensajeDeError(error, "Revisa la información e intenta de nuevo.")
+            );
 
         }
 
@@ -1053,6 +1058,9 @@ export default function NuevaRequisicion() {
                                                 <input
                                                     type="number"
                                                     className="form-control"
+                                                    min="0"
+                                                    placeholder="0"
+                                                    onFocus={seleccionarTexto}
                                                     value={d.cantidad}
                                                     onChange={(e)=>
                                                         actualizarDetalle(
@@ -1071,6 +1079,9 @@ export default function NuevaRequisicion() {
                                                 <input
                                                     type="number"
                                                     className="form-control"
+                                                    min="0"
+                                                    placeholder="0"
+                                                    onFocus={seleccionarTexto}
                                                     value={d.precioUnitario}
                                                     onChange={(e)=>
                                                         actualizarDetalle(
@@ -1125,6 +1136,9 @@ export default function NuevaRequisicion() {
                                         <input
                                             type="number"
                                             className="form-control"
+                                            min="0"
+                                            placeholder="0"
+                                            onFocus={seleccionarTexto}
                                             value={
                                                 d.cantidad
                                             }
@@ -1159,6 +1173,9 @@ export default function NuevaRequisicion() {
                                             <input
                                                 type="number"
                                                 className="form-control"
+                                                min="0"
+                                                placeholder="0"
+                                                onFocus={seleccionarTexto}
                                                 value={
                                                     d.precioUnitario
                                                 }

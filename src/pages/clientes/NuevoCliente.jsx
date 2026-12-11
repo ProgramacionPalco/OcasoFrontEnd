@@ -23,6 +23,7 @@ import {
   FaArrowRight,
   FaSave,
 } from "react-icons/fa";
+import { alertaAviso, alertaError } from "../../utils/alertas";
 
 const PASOS = [
   {
@@ -256,7 +257,7 @@ function NuevoCliente() {
           //  REDIRECCIÓN
           navigate(`/clientes/${clienteId}`);
         } else {
-          alert(respuesta);
+          alertaAviso("Aviso", String(respuesta));
         }
       }
     } catch (error) {
@@ -267,7 +268,7 @@ function NuevoCliente() {
         error.message ||
         "Error al guardar cliente";
 
-      alert(mensaje);
+      alertaError("Error al guardar cliente", mensaje);
     }
   };
 

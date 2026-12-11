@@ -11,6 +11,7 @@ import {
     FaToggleOff,
     FaIdCard
 } from "react-icons/fa";
+import { alertaError, mensajeDeError } from "../../utils/alertas";
 
 const FORM_VACIO = {
     id: null,
@@ -75,7 +76,7 @@ function CatalogoEmpresas() {
 
             console.error(error);
 
-            alert("Error al guardar empresa");
+            alertaError("Error al guardar", mensajeDeError(error, "No fue posible guardar la empresa."));
 
         }
 

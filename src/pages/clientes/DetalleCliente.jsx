@@ -34,6 +34,7 @@ import dayjs from "dayjs";
 import relativeTime from "dayjs/plugin/relativeTime";
 import "dayjs/locale/es";
 import Select from "react-select";
+import { alertaError, alertaExito, mensajeDeError } from "../../utils/alertas";
 
 dayjs.extend(relativeTime);
 dayjs.locale("es");
@@ -284,10 +285,10 @@ function DetalleCliente() {
         nuevoEstadoId: 3,
       });
 
-      alert("Cliente activado correctamente");
+      alertaExito("Cliente activado", "El cliente se activó correctamente.");
       recargarCliente();
     } catch (error) {
-      alert(error.response?.data?.message || "No se pudo activar");
+      alertaError("No se pudo activar", mensajeDeError(error, "No fue posible activar el cliente."));
     }
   };
 

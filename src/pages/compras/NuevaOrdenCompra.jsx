@@ -17,6 +17,7 @@ import {
     FaBoxOpen,
     FaSave
 } from "react-icons/fa";
+import { alertaAviso, alertaError, alertaExito, mensajeDeError } from "../../utils/alertas";
 
 function NuevaOrdenCompra() {
 
@@ -73,9 +74,25 @@ function NuevaOrdenCompra() {
 
     };
 
+    // Marca todos los productos, o los desmarca si ya estaban todos marcados
+    const seleccionarTodos = () => {
+
+        const marcar = !productos.every(x => x.seleccionado);
+
+        setProductos(productos.map(x => ({ ...x, seleccionado: marcar })));
+
+    };
+
     const cambiarCantidad = (indice, valor) => {
 
         const copia = [...productos];
+
+        // Se permite dejar el campo vacío mientras se escribe (antes el 0 no se podía borrar)
+        if (valor === "") {
+            copia[indice].cantidad = "";
+            setProductos(copia);
+            return;
+        }
 
         let cantidad = Number(valor);
 
@@ -98,9 +115,10 @@ function NuevaOrdenCompra() {
 
         const copia = [...productos];
 
-        let precio = Number(valor);
+        // Igual que la cantidad: vacío mientras se escribe, número en los cálculos
+        let precio = valor === "" ? "" : Number(valor);
 
-        if (isNaN(precio))
+        if (Number.isNaN(precio) || precio < 0)
             precio = 0;
 
         copia[indice].precioUnitario = precio;
@@ -115,7 +133,7 @@ function NuevaOrdenCompra() {
             .filter(x => x.seleccionado)
             .reduce((a, b) => {
 
-                return a + (b.cantidad * b.precioUnitario);
+                return a + (Number(b.cantidad || 0) * Number(b.precioUnitario || 0));
 
             }, 0);
 
@@ -127,28 +145,35 @@ function NuevaOrdenCompra() {
             .filter(x => x.seleccionado)
             .map(x => ({
                 idDetalleRequisicion: x.idDetalleRequisicion,
-                cantidad: x.cantidad,
-                precioUnitario: x.precioUnitario
+                cantidad: Number(x.cantidad || 0),
+                precioUnitario: Number(x.precioUnitario || 0)
             }));
 
 
         // Validar número OC
         if (numeroOC.trim() === "") {
-            alert("Capture el número de Orden de Compra.");
+            alertaAviso("Falta el número de OC", "Capture el número de Orden de Compra.");
             return;
         }
 
 
         // Validar proveedor
         if (nombreProveedor.trim() === "") {
-            alert("Capture el proveedor.");
+            alertaAviso("Falta el proveedor", "Capture el proveedor.");
             return;
         }
 
 
         // Validar productos
         if (productosSeleccionados.length === 0) {
-            alert("Seleccione al menos un producto.");
+            alertaAviso("Sin productos", "Seleccione al menos un producto.");
+            return;
+        }
+
+        // Validar cantidades: un producto marcado no puede ir en 0 o vacío
+        const sinCantidad = productos.find(x => x.seleccionado && Number(x.cantidad || 0) <= 0);
+        if (sinCantidad) {
+            alertaAviso("Falta la cantidad", `Capture la cantidad de "${sinCantidad.descripcion}".`);
             return;
         }
 
@@ -169,7 +194,7 @@ function NuevaOrdenCompra() {
 
             await crearOrdenCompra(dto);
 
-            alert("Orden de Compra creada correctamente.");
+            await alertaExito("Orden de Compra creada", "La Orden de Compra se creó correctamente.");
 
             navigate(`/compras/orden-compra/${idRequisicion}`);
 
@@ -178,7 +203,7 @@ function NuevaOrdenCompra() {
 
             console.error(e);
 
-            alert("Ocurrió un error al guardar.");
+            alertaError("No fue posible guardar", mensajeDeError(e, "Ocurrió un error al guardar la Orden de Compra."));
 
         }
         finally {
@@ -196,6 +221,8 @@ function NuevaOrdenCompra() {
         });
 
     const seleccionados = productos.filter(x => x.seleccionado).length;
+    const todosSeleccionados = productos.length > 0 && seleccionados === productos.length;
+    const algunosSeleccionados = seleccionados > 0 && !todosSeleccionados;
 
     const req = requisicion?.requisicion;
 
@@ -207,6 +234,10 @@ function NuevaOrdenCompra() {
             { label: "Categoría", valor: req.categoria, icono: <FaTags /> }
         ]
         : [];
+
+    const unidades = productos
+        .filter(x => x.seleccionado)
+        .reduce((a, b) => a + Number(b.cantidad || 0), 0);
 
     return (
 
@@ -234,131 +265,132 @@ function NuevaOrdenCompra() {
             </div>
 
             {/* ========================= */}
-            {/* DATOS DE LA REQUISICIÓN */}
+            {/* DATOS DE LA ORDEN + REQUISICIÓN DE ORIGEN */}
             {/* ========================= */}
 
-            {req && (
-                <div className="dash-panel nc-form p-0 overflow-hidden mb-4">
+            <div className="row g-4 mb-4">
 
-                    <div className="nc-form-header">
-                        <span className="nc-form-icono"><FaClipboardList /></span>
-                        <div>
-                            <h3 className="nc-form-titulo">Datos de la requisición</h3>
-                            <div className="nc-form-sub">Información de origen (solo lectura)</div>
+                <div className={req ? "col-lg-7" : "col-12"}>
+
+                    <div className="dash-panel nc-form p-0 overflow-hidden h-100 oc-panel">
+
+                        <div className="nc-form-header">
+                            <span className="nc-form-icono"><FaFileInvoiceDollar /></span>
+                            <div>
+                                <h3 className="nc-form-titulo">Datos de la orden</h3>
+                                <div className="nc-form-sub">Número de OC, proveedor y observaciones</div>
+                            </div>
                         </div>
-                    </div>
 
-                    <div className="nc-form-cuerpo">
+                        <div className="nc-form-cuerpo">
+                            <div className="row g-3">
 
-                        <div className="oc-resumen">
-                            {RESUMEN.map((r) => (
-                                <div className="oc-resumen-item" key={r.label}>
-                                    <span className="oc-resumen-icono">{r.icono}</span>
-                                    <div style={{ minWidth: 0 }}>
-                                        <small>{r.label}</small>
-                                        <span className="text-break">{r.valor || "—"}</span>
+                                <div className="col-md-5">
+
+                                    <label className="form-label">
+                                        Número de orden de compra <span className="text-danger">*</span>
+                                    </label>
+
+                                    <div className="nr-input-icono">
+                                        <FaHashtag />
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            placeholder="Ej. OC-12345"
+                                            value={numeroOC}
+                                            onChange={(e) =>
+                                                setNumeroOC(e.target.value)
+                                            }
+                                        />
                                     </div>
+
                                 </div>
-                            ))}
-                        </div>
 
-                        {req.descripcion && (
-                            <div className="oc-descripcion">
-                                <small>Descripción</small>
-                                <p className="mb-0">{req.descripcion}</p>
+                                <div className="col-md-7">
+
+                                    <label className="form-label">
+                                        Proveedor <span className="text-danger">*</span>
+                                    </label>
+
+                                    <div className="nr-input-icono">
+                                        <FaTruck />
+                                        <input
+                                            type="text"
+                                            className="form-control"
+                                            placeholder="Nombre del proveedor"
+                                            value={nombreProveedor}
+                                            onChange={(e) =>
+                                                setNombreProveedor(e.target.value)
+                                            }
+                                        />
+                                    </div>
+
+                                </div>
+
+                                <div className="col-12">
+
+                                    <label className="form-label">
+                                        Observaciones <span className="oc-opcional">(opcional)</span>
+                                    </label>
+
+                                    <textarea
+                                        className="form-control oc-observaciones"
+                                        rows={2}
+                                        placeholder="Condiciones de entrega, notas para el proveedor, etc."
+                                        value={observaciones}
+                                        onChange={(e) =>
+                                            setObservaciones(e.target.value)
+                                        }
+                                    />
+
+                                </div>
+
                             </div>
-                        )}
-
+                        </div>
                     </div>
-                </div>
-            )}
 
-            {/* ========================= */}
-            {/* DATOS DE LA ORDEN */}
-            {/* ========================= */}
-
-            <div className="dash-panel nc-form p-0 overflow-hidden mb-4">
-
-                <div className="nc-form-header">
-                    <span className="nc-form-icono"><FaFileInvoiceDollar /></span>
-                    <div>
-                        <h3 className="nc-form-titulo">Datos de la orden</h3>
-                        <div className="nc-form-sub">Número de OC, proveedor y observaciones</div>
-                    </div>
                 </div>
 
-                <div className="nc-form-cuerpo">
-                    <div className="row g-3">
+                {req && (
+                    <div className="col-lg-5">
 
-                        <div className="col-md-4">
+                        <div className="dash-panel nc-form p-0 overflow-hidden h-100 oc-panel">
 
-                            <label className="form-label">
-                                Número de orden de compra <span className="text-danger">*</span>
-                            </label>
-
-                            <div className="nr-input-icono">
-                                <FaHashtag />
-                                <input
-                                    type="text"
-                                    className="form-control"
-                                    placeholder="Ej. OC-12345"
-                                    value={numeroOC}
-                                    onChange={(e) =>
-                                        setNumeroOC(e.target.value)
-                                    }
-                                />
+                            <div className="nc-form-header">
+                                <span className="nc-form-icono"><FaClipboardList /></span>
+                                <div>
+                                    <h3 className="nc-form-titulo">Requisición de origen</h3>
+                                    <div className="nc-form-sub">REQ-{idRequisicion} · solo lectura</div>
+                                </div>
                             </div>
 
-                        </div>
-
-                        <div className="col-md-4">
-
-                            <label className="form-label">
-                                Proveedor <span className="text-danger">*</span>
-                            </label>
-
-                            <div className="nr-input-icono">
-                                <FaTruck />
-                                <input
-                                    type="text"
-                                    className="form-control"
-                                    placeholder="Nombre del proveedor"
-                                    value={nombreProveedor}
-                                    onChange={(e) =>
-                                        setNombreProveedor(e.target.value)
-                                    }
-                                />
-                            </div>
-
-                        </div>
-
-                        <div className="col-md-4">
-
-                            <label className="form-label">
-                                Observaciones
-                            </label>
-
-                            <input
-                                type="text"
-                                className="form-control"
-                                placeholder="Opcional"
-                                value={observaciones}
-                                onChange={(e) =>
-                                    setObservaciones(e.target.value)
-                                }
-                            />
+                            <dl className="oc-origen">
+                                {RESUMEN.map((r) => (
+                                    <div className="oc-origen-fila" key={r.label}>
+                                        <dt>{r.icono} {r.label}</dt>
+                                        <dd>{r.valor || "—"}</dd>
+                                    </div>
+                                ))}
+                                {req.descripcion && (
+                                    <div className="oc-origen-fila oc-origen-bloque">
+                                        <dt>Descripción</dt>
+                                        <dd>{req.descripcion}</dd>
+                                    </div>
+                                )}
+                            </dl>
 
                         </div>
 
                     </div>
-                </div>
+                )}
+
             </div>
 
             {/* ========================= */}
             {/* PRODUCTOS */}
             {/* ========================= */}
 
-            <div className="dash-panel nc-form p-0 overflow-hidden mb-4">
+            <div className="dash-panel nc-form p-0 overflow-hidden mb-4 oc-panel">
 
                 <div className="nc-form-header">
                     <span className="nc-form-icono"><FaBoxOpen /></span>
@@ -382,13 +414,36 @@ function NuevaOrdenCompra() {
 
                 <div className="table-responsive">
 
+                    {/* En celular el encabezado de la tabla se oculta: aquí va "Seleccionar todos" */}
+                    <label className="oc-todos-movil">
+                        <input
+                            type="checkbox"
+                            className="form-check-input oc-check"
+                            checked={todosSeleccionados}
+                            ref={el => { if (el) el.indeterminate = algunosSeleccionados; }}
+                            onChange={seleccionarTodos}
+                        />
+                        Seleccionar todos
+                        <span>{seleccionados} de {productos.length}</span>
+                    </label>
+
                     <table className="table align-middle docs-tabla tabla-cards productos-table oc-tabla">
 
                         <thead>
 
                             <tr>
 
-                                <th style={{ width: 50 }}></th>
+                                <th style={{ width: 50 }}>
+                                    <input
+                                        type="checkbox"
+                                        className="form-check-input oc-check"
+                                        checked={todosSeleccionados}
+                                        ref={el => { if (el) el.indeterminate = algunosSeleccionados; }}
+                                        onChange={seleccionarTodos}
+                                        title={todosSeleccionados ? "Quitar selección" : "Seleccionar todos"}
+                                        aria-label="Seleccionar todos los productos"
+                                    />
+                                </th>
 
                                 <th>Concepto</th>
 
@@ -422,7 +477,7 @@ function NuevaOrdenCompra() {
                                         className={p.seleccionado ? "oc-fila-sel" : "oc-fila"}
                                     >
 
-                                        <td>
+                                        <td data-label="Incluir">
 
                                             <input
                                                 type="checkbox"
@@ -435,6 +490,7 @@ function NuevaOrdenCompra() {
                                         </td>
 
                                         <td
+                                            data-label="Concepto"
                                             className="oc-concepto"
                                             onClick={() => seleccionarProducto(i)}
                                         >
@@ -443,7 +499,7 @@ function NuevaOrdenCompra() {
 
                                         </td>
 
-                                        <td className="text-center">
+                                        <td className="text-center" data-label="Disponible">
 
                                             <span className="rd-contador rd-contador-cero">
                                                 {p.cantidadDisponible}
@@ -451,13 +507,15 @@ function NuevaOrdenCompra() {
 
                                         </td>
 
-                                        <td>
+                                        <td data-label="Cantidad">
 
                                             <input
                                                 type="number"
                                                 className="form-control"
                                                 min="0"
                                                 max={p.cantidadDisponible}
+                                                placeholder="0"
+                                                onFocus={(e) => e.target.select()}
                                                 value={p.cantidad}
                                                 disabled={!p.seleccionado}
                                                 onChange={(e) =>
@@ -467,13 +525,16 @@ function NuevaOrdenCompra() {
 
                                         </td>
 
-                                        <td>
+                                        <td data-label="Precio unitario">
 
                                             <div className="nr-input-moneda">
                                                 <span>$</span>
                                                 <input
                                                     type="number"
                                                     className="form-control"
+                                                    min="0"
+                                                    placeholder="0.00"
+                                                    onFocus={(e) => e.target.select()}
                                                     value={p.precioUnitario}
                                                     disabled={!p.seleccionado}
                                                     onChange={(e) =>
@@ -484,7 +545,7 @@ function NuevaOrdenCompra() {
 
                                         </td>
 
-                                        <td className="text-end nr-monto fw-semibold">
+                                        <td className="text-end nr-monto fw-semibold" data-label="Total">
 
                                             {moneda(p.cantidad * p.precioUnitario)}
 
@@ -503,16 +564,6 @@ function NuevaOrdenCompra() {
 
                 )}
 
-                <div className="nr-productos-pie">
-                    <span className="listado-contador">
-                        Solo se suman los productos seleccionados
-                    </span>
-                    <div className="nr-total">
-                        <span>Total</span>
-                        <strong>{moneda(totalGeneral)}</strong>
-                    </div>
-                </div>
-
             </div>
 
             {/* ========================= */}
@@ -521,9 +572,15 @@ function NuevaOrdenCompra() {
 
             <div className="nr-acciones mb-4">
 
-                <div className="nr-acciones-total">
-                    <span>Total</span>
-                    <strong>{moneda(totalGeneral)}</strong>
+                <div className="oc-acciones-resumen">
+                    <div className="nr-acciones-total">
+                        <span>Total</span>
+                        <strong>{moneda(totalGeneral)}</strong>
+                    </div>
+                    <span className="oc-acciones-detalle">
+                        {seleccionados} {seleccionados === 1 ? "producto" : "productos"} · {unidades} {unidades === 1 ? "unidad" : "unidades"}
+                        <small> · solo se suman los productos seleccionados</small>
+                    </span>
                 </div>
 
                 <div className="d-flex gap-2 nr-acciones-botones">

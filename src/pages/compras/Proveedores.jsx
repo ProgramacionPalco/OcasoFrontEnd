@@ -27,7 +27,10 @@ import {
     FaUserPlus,
     FaClipboardCheck,
     FaCalendarAlt,
-    FaHandshake
+    FaHandshake,
+    FaFileAlt,
+    FaUpload,
+    FaCalendarCheck
 } from "react-icons/fa";
 
 // =============================
@@ -120,6 +123,16 @@ const mensajeError = (error, porDefecto) =>
     error?.response?.data?.message ||
     porDefecto;
 
+// Renglón "etiqueta / valor" de la ficha del proveedor
+const Dato = ({ label, mono, children }) => (
+    <div className="pv-dato">
+        <dt>{label}</dt>
+        <dd className={mono && children ? "pv-mono" : undefined}>
+            {children || <span className="pv-vacio">Sin capturar</span>}
+        </dd>
+    </div>
+);
+
 // =============================
 // Componente
 // =============================
@@ -142,6 +155,14 @@ export default function Proveedores() {
 
     const [guardando, setGuardando] = useState(false);
 
+    const [documentosProveedor, setDocumentosProveedor] = useState([]);
+    const [cargandoDocumentos, setCargandoDocumentos] = useState(false);
+    const [idDocumentoSeleccionado, setIdDocumentoSeleccionado] = useState("");
+    const [archivoDocumento, setArchivoDocumento] = useState(null);
+    const [fechaVencimiento, setFechaVencimiento] = useState("");
+    const [subiendoDocumento, setSubiendoDocumento] = useState(false);
+    
+
     useEffect(() => {
         cargar();
     }, []);
@@ -160,6 +181,111 @@ export default function Proveedores() {
             });
         } finally {
             setCargando(false);
+        }
+    };
+
+    const cargarDocumentosProveedor = async (idProveedor) => {
+        setCargandoDocumentos(true);
+
+        try {
+            const { data } = await api.get(
+                `/compras/proveedores/${idProveedor}/documentos`
+            );
+
+            setDocumentosProveedor(Array.isArray(data) ? data : []);
+        } catch (error) {
+            Swal.fire({
+                icon: "error",
+                title: "Error al consultar documentos",
+                text: mensajeError(error, "No fue posible consultar los documentos.")
+            });
+        } finally {
+            setCargandoDocumentos(false);
+        }
+    };
+
+    useEffect(() => {
+        if (proveedorDetalle?.id) {
+            setDocumentosProveedor([]);
+            cargarDocumentosProveedor(proveedorDetalle.id);
+        } else {
+            setDocumentosProveedor([]);
+        }
+    }, [proveedorDetalle?.id]);
+
+    const subirDocumentoProveedor = async () => {
+        if (!idDocumentoSeleccionado || !archivoDocumento) {
+            Swal.fire("Atención", "Selecciona el documento y el archivo.", "warning");
+            return;
+        }
+
+        const formData = new FormData();
+
+        formData.append("idProveedor", proveedorDetalle.id);
+        formData.append("idDocumento", idDocumentoSeleccionado);
+        formData.append("archivo", archivoDocumento);
+
+        if (fechaVencimiento) {
+            formData.append("fechaVencimiento", fechaVencimiento);
+        }
+
+        setSubiendoDocumento(true);
+
+        try {
+            await api.post("/compras/proveedores/documentos", formData);
+
+            setArchivoDocumento(null);
+            setIdDocumentoSeleccionado("");
+            setFechaVencimiento("");
+
+            document.getElementById("archivo-documento-proveedor").value = "";
+
+            await cargarDocumentosProveedor(proveedorDetalle.id);
+
+            Swal.fire({
+                icon: "success",
+                title: "Documento cargado",
+                text: "El documento se guardó correctamente.",
+                timer: 2000,
+                showConfirmButton: false
+            });
+        } catch (error) {
+            Swal.fire(
+                "Error",
+                mensajeError(error, "No fue posible cargar el documento."),
+                "error"
+            );
+        } finally {
+            setSubiendoDocumento(false);
+        }
+    };
+
+    const eliminarDocumentoProveedor = async (documento) => {
+        const confirmacion = await Swal.fire({
+            icon: "warning",
+            title: "¿Eliminar documento?",
+            text: documento.nombreDocumento,
+            showCancelButton: true,
+            confirmButtonText: "Sí, eliminar",
+            cancelButtonText: "Cancelar"
+        });
+
+        if (!confirmacion.isConfirmed) return;
+
+        try {
+            await api.delete(
+                `/compras/proveedores/documentos/${documento.idDocumentoOficial}`
+            );
+
+            await cargarDocumentosProveedor(proveedorDetalle.id);
+
+            Swal.fire("Eliminado", "El documento fue eliminado correctamente.", "success");
+        } catch (error) {
+            Swal.fire(
+                "Error",
+                mensajeError(error, "No fue posible eliminar el documento."),
+                "error"
+            );
         }
     };
 
@@ -470,6 +596,13 @@ export default function Proveedores() {
             )
         }
     ];
+
+    // Resumen de documentación del proveedor abierto en el detalle
+    const docsTotal = documentosProveedor.length;
+    const docsVigentes = documentosProveedor.filter(d => d.cargado && !d.vencido).length;
+    const docsVencidos = documentosProveedor.filter(d => d.cargado && d.vencido).length;
+    const docsFaltantes = docsTotal - docsVigentes - docsVencidos;
+    const docsAvance = docsTotal ? Math.round((docsVigentes / docsTotal) * 100) : 0;
 
     // =============================
     // Render
@@ -927,18 +1060,30 @@ export default function Proveedores() {
                     onClick={(e) => e.target === e.currentTarget && setProveedorDetalle(null)}
                 >
                     <div className="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
-                        <div className="modal-content nc-form">
+                        <div className="modal-content nc-form pv-ficha">
 
-                            <div className="modal-header rd-modal-header">
-                                <div className="d-flex align-items-center gap-3" style={{ minWidth: 0 }}>
+                            <div className="modal-header rd-modal-header pv-ficha-header">
+                                <div className="pv-ficha-id">
                                     <span className="cliente-avatar pv-avatar-grande">{inicial(nombreDe(proveedorDetalle))}</span>
-                                    <div style={{ minWidth: 0 }}>
+                                    <div className="pv-ficha-titulo">
+                                        <span className="pv-ficha-eyebrow">Ficha del proveedor</span>
                                         <h5 className="modal-title text-break">{nombreDe(proveedorDetalle)}</h5>
-                                        <div className="rd-modal-sub d-flex flex-wrap align-items-center gap-2 mt-1">
+                                        {proveedorDetalle.razonSocial && proveedorDetalle.razonSocial !== nombreDe(proveedorDetalle) && (
+                                            <div className="pv-ficha-razon text-break">{proveedorDetalle.razonSocial}</div>
+                                        )}
+                                        <div className="pv-ficha-chips">
                                             {esPreregistro(proveedorDetalle)
                                                 ? <span className="estatus-pastilla estatus-borrador"><span className="estatus-punto" /> Preregistro</span>
-                                                : <span className="estatus-pastilla estatus-activo"><span className="estatus-punto" /> Completo</span>}
-                                            {rfcDe(proveedorDetalle) && <span className="cliente-rfc">{rfcDe(proveedorDetalle)}</span>}
+                                                : <span className="estatus-pastilla estatus-activo"><span className="estatus-punto" /> Registro completo</span>}
+                                            {rfcDe(proveedorDetalle) && (
+                                                <span className="pv-chip"><FaIdCard /> RFC <b className="pv-mono">{rfcDe(proveedorDetalle)}</b></span>
+                                            )}
+                                            {proveedorDetalle.clave && (
+                                                <span className="pv-chip"><FaHashtag /> Clave <b className="pv-mono">{proveedorDetalle.clave}</b></span>
+                                            )}
+                                            {proveedorDetalle.giro && (
+                                                <span className="pv-chip"><FaBriefcase /> {proveedorDetalle.giro}</span>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
@@ -949,94 +1094,263 @@ export default function Proveedores() {
                                 />
                             </div>
 
-                            <div className="modal-body">
+                            <div className="modal-body pv-ficha-body">
 
-                                <h6 className="nc-seccion mt-0"><FaBuilding /> Datos generales</h6>
-                                <div className="oc-resumen pv-detalle">
-                                    {[
-                                        { label: "Nombre comercial", valor: proveedorDetalle.nombre, icono: <FaStore /> },
-                                        { label: "Razón social", valor: proveedorDetalle.razonSocial, icono: <FaBuilding /> },
-                                        { label: "Giro", valor: proveedorDetalle.giro, icono: <FaBriefcase /> },
-                                        { label: "Clave", valor: proveedorDetalle.clave, icono: <FaHashtag /> }
-                                    ].map(d => (
-                                        <div className="oc-resumen-item" key={d.label}>
-                                            <span className="oc-resumen-icono">{d.icono}</span>
-                                            <div style={{ minWidth: 0 }}>
-                                                <small>{d.label}</small>
-                                                <span className="text-break">{(d.valor ?? "") !== "" ? d.valor : "—"}</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <h6 className="nc-seccion"><FaUser /> Contacto</h6>
-                                <div className="oc-resumen pv-detalle">
-                                    {[
-                                        { label: "Asesor", valor: proveedorDetalle.asesor, icono: <FaUser /> },
-                                        { label: "Teléfono", valor: proveedorDetalle.telefono, icono: <FaPhoneAlt /> },
-                                        { label: "Correo electrónico", valor: proveedorDetalle.email, icono: <FaEnvelope /> },
-                                        { label: "Domicilio", valor: direccionDe(proveedorDetalle), icono: <FaMapMarkerAlt /> }
-                                    ].map(d => (
-                                        <div className="oc-resumen-item" key={d.label}>
-                                            <span className="oc-resumen-icono">{d.icono}</span>
-                                            <div style={{ minWidth: 0 }}>
-                                                <small>{d.label}</small>
-                                                <span className="text-break">{d.valor || "—"}</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <h6 className="nc-seccion"><FaHandshake /> Condiciones</h6>
-                                <div className="oc-resumen pv-detalle">
-                                    {[
-                                        {
-                                            label: "Forma de pago",
-                                            valor: Number(proveedorDetalle.credito) === 1
-                                                ? `Crédito a ${proveedorDetalle.diasCredito || 0} días`
-                                                : "Contado",
-                                            icono: <FaCreditCard />
-                                        },
-                                        {
-                                            label: "Subcontratado",
-                                            valor: Number(proveedorDetalle.subcontratado) === 1 ? "Sí" : "No",
-                                            icono: <FaBriefcase />
-                                        }
-                                    ].map(d => (
-                                        <div className="oc-resumen-item" key={d.label}>
-                                            <span className="oc-resumen-icono">{d.icono}</span>
-                                            <div style={{ minWidth: 0 }}>
-                                                <small>{d.label}</small>
-                                                <span>{d.valor}</span>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-
-                                <h6 className="nc-seccion"><FaCalendarAlt /> Historial del registro</h6>
-                                <div className="oc-resumen pv-detalle">
-                                    <div className="oc-resumen-item">
-                                        <span className="oc-resumen-icono"><FaUserPlus /></span>
-                                        <div style={{ minWidth: 0 }}>
-                                            <small>Preregistro</small>
-                                            <span className="text-break">
-                                                {formatoFecha(proveedorDetalle.fechaPreregistro)}
-                                                {proveedorDetalle.usuarioPreregistro && ` · ${proveedorDetalle.usuarioPreregistro}`}
-                                            </span>
+                                {/* Indicadores */}
+                                <div className="pv-kpis">
+                                    <div className="pv-kpi">
+                                        <span className="oc-resumen-icono"><FaCreditCard /></span>
+                                        <div>
+                                            <small>Forma de pago</small>
+                                            <strong>
+                                                {Number(proveedorDetalle.credito) === 1
+                                                    ? `Crédito ${proveedorDetalle.diasCredito || 0} días`
+                                                    : "Contado"}
+                                            </strong>
                                         </div>
                                     </div>
-                                    <div className="oc-resumen-item">
-                                        <span className="oc-resumen-icono"><FaClipboardCheck /></span>
-                                        <div style={{ minWidth: 0 }}>
-                                            <small>Registro completo</small>
-                                            <span className="text-break">
-                                                {proveedorDetalle.fechaRegistroCompleto
-                                                    ? `${formatoFecha(proveedorDetalle.fechaRegistroCompleto)}${proveedorDetalle.usuarioRegistroCompleto ? ` · ${proveedorDetalle.usuarioRegistroCompleto}` : ""}`
-                                                    : "Pendiente"}
-                                            </span>
+                                    <div className="pv-kpi">
+                                        <span className="oc-resumen-icono"><FaHandshake /></span>
+                                        <div>
+                                            <small>Subcontratado</small>
+                                            <strong>{Number(proveedorDetalle.subcontratado) === 1 ? "Sí" : "No"}</strong>
+                                        </div>
+                                    </div>
+                                    <div className="pv-kpi">
+                                        <span className="oc-resumen-icono"><FaFileAlt /></span>
+                                        <div>
+                                            <small>Documentación</small>
+                                            <strong>{cargandoDocumentos
+                                                    ? "…"
+                                                    : docsTotal
+                                                        ? `${docsVigentes} de ${docsTotal} vigentes`
+                                                        : "Sin catálogo"}</strong>
+                                        </div>
+                                    </div>
+                                    <div className="pv-kpi">
+                                        <span className="oc-resumen-icono"><FaCalendarAlt /></span>
+                                        <div>
+                                            <small>Proveedor desde</small>
+                                            <strong>{formatoFecha(proveedorDetalle.fechaPreregistro)}</strong>
                                         </div>
                                     </div>
                                 </div>
+
+                                {/* Datos generales y contacto */}
+                                <div className="pv-ficha-grid">
+                                    <section className="pv-tarjeta">
+                                        <header className="pv-tarjeta-header">
+                                            <h6><FaBuilding /> Datos generales</h6>
+                                        </header>
+                                        <dl className="pv-datos">
+                                            <Dato label="Nombre comercial">{proveedorDetalle.nombre}</Dato>
+                                            <Dato label="Razón social">{proveedorDetalle.razonSocial}</Dato>
+                                            <Dato label="RFC" mono>{rfcDe(proveedorDetalle)}</Dato>
+                                            <Dato label="Giro">{proveedorDetalle.giro}</Dato>
+                                            <Dato label="Clave" mono>{proveedorDetalle.clave}</Dato>
+                                        </dl>
+                                    </section>
+
+                                    <section className="pv-tarjeta">
+                                        <header className="pv-tarjeta-header">
+                                            <h6><FaUser /> Contacto</h6>
+                                        </header>
+                                        <dl className="pv-datos">
+                                            <Dato label="Asesor">{proveedorDetalle.asesor}</Dato>
+                                            <Dato label="Teléfono">
+                                                {proveedorDetalle.telefono && (
+                                                    <a href={`tel:${proveedorDetalle.telefono}`}>
+                                                        <FaPhoneAlt /> {proveedorDetalle.telefono}
+                                                    </a>
+                                                )}
+                                            </Dato>
+                                            <Dato label="Correo">
+                                                {proveedorDetalle.email && (
+                                                    <a href={`mailto:${proveedorDetalle.email}`}>
+                                                        <FaEnvelope /> {proveedorDetalle.email}
+                                                    </a>
+                                                )}
+                                            </Dato>
+                                            <Dato label="Domicilio">
+                                                {direccionDe(proveedorDetalle) && (
+                                                    <><FaMapMarkerAlt className="pv-dato-icono" /> {direccionDe(proveedorDetalle)}</>
+                                                )}
+                                            </Dato>
+                                        </dl>
+                                    </section>
+                                </div>
+
+                                {/* Documentación */}
+                                <section className="pv-tarjeta mb-3">
+                                    <header className="pv-tarjeta-header">
+                                        <h6><FaFileAlt /> Documentación del proveedor</h6>
+                                        {!cargandoDocumentos && docsTotal > 0 && (
+                                            <div className="pv-docs-resumen">
+                                                <div className="pv-progreso" title={`${docsAvance}% vigente`}>
+                                                    <span style={{ width: `${docsAvance}%` }} />
+                                                </div>
+                                                <span><b>{docsAvance}%</b> vigente</span>
+                                                {docsVencidos > 0 && <span className="pv-docs-cuenta pv-docs-vencidos">{docsVencidos} vencido{docsVencidos !== 1 && "s"}</span>}
+                                                {docsFaltantes > 0 && <span className="pv-docs-cuenta pv-docs-faltantes">{docsFaltantes} faltante{docsFaltantes !== 1 && "s"}</span>}
+                                            </div>
+                                        )}
+                                    </header>
+
+                                    {cargandoDocumentos ? (
+                                        <div className="text-center p-4">
+                                            <div className="spinner-border text-primary" />
+                                            <p className="mt-2 mb-0 pv-nota">Consultando documentos...</p>
+                                        </div>
+                                    ) : (
+                                        <>
+                                            <div className="pv-carga">
+                                                <div className="pv-carga-titulo"><FaUpload /> Cargar documento</div>
+                                                <div className="row g-2 align-items-end">
+                                                    <div className="col-12 col-md-5">
+                                                        <label className="form-label">Documento requerido</label>
+                                                        <select
+                                                            className="form-select form-select-sm"
+                                                            value={idDocumentoSeleccionado}
+                                                            onChange={e => setIdDocumentoSeleccionado(e.target.value)}
+                                                        >
+                                                            <option value="">Seleccionar documento</option>
+                                                            {documentosProveedor.map(d => (
+                                                                <option key={d.idDocumento} value={d.idDocumento}>
+                                                                    {d.nombreDocumento}
+                                                                    {Number(d.critico) === 1 ? " (Crítico)" : ""}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+
+                                                    <div className="col-12 col-md-4">
+                                                        <label className="form-label">Archivo</label>
+                                                        <input
+                                                            id="archivo-documento-proveedor"
+                                                            type="file"
+                                                            className="form-control form-control-sm"
+                                                            onChange={e => setArchivoDocumento(e.target.files?.[0] || null)}
+                                                        />
+                                                    </div>
+
+                                                    <div className="col-12 col-md-3">
+                                                        <label className="form-label">Vencimiento</label>
+                                                        <input
+                                                            type="date"
+                                                            className="form-control form-control-sm"
+                                                            value={fechaVencimiento}
+                                                            onChange={e => setFechaVencimiento(e.target.value)}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="d-flex justify-content-end mt-2">
+                                                    <button
+                                                        className="btn btn-primary btn-sm np-btn"
+                                                        onClick={subirDocumentoProveedor}
+                                                        disabled={subiendoDocumento}
+                                                    >
+                                                        <FaUpload /> {subiendoDocumento ? "Cargando..." : "Cargar documento"}
+                                                    </button>
+                                                </div>
+                                            </div>
+
+                                            <div className="table-responsive">
+                                                <table className="table align-middle pv-docs-tabla">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Documento</th>
+                                                            <th>Estatus</th>
+                                                            <th>Vencimiento</th>
+                                                            <th className="text-end">Acciones</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {documentosProveedor.map(d => (
+                                                            <tr key={d.idDocumento}>
+                                                                <td>
+                                                                    <div className="pv-doc-nombre">
+                                                                        <span className="pv-doc-icono"><FaFileAlt /></span>
+                                                                        <span>{d.nombreDocumento}</span>
+                                                                        {Number(d.critico) === 1 && (
+                                                                            <span className="pv-critico">Crítico</span>
+                                                                        )}
+                                                                    </div>
+                                                                </td>
+                                                                <td>
+                                                                    {!d.cargado ? (
+                                                                        <span className="estatus-pastilla estatus-borrador"><span className="estatus-punto" /> Faltante</span>
+                                                                    ) : d.vencido ? (
+                                                                        <span className="estatus-pastilla estatus-negado"><span className="estatus-punto" /> Vencido</span>
+                                                                    ) : (
+                                                                        <span className="estatus-pastilla estatus-activo"><span className="estatus-punto" /> Vigente</span>
+                                                                    )}
+                                                                </td>
+                                                                <td className={d.cargado && d.vencido ? "pv-fecha-vencida" : undefined}>
+                                                                    {formatoFecha(d.fechaVencimiento)}
+                                                                </td>
+                                                                <td className="text-end">
+                                                                    {d.cargado && (
+                                                                        <button
+                                                                            className="btn btn-sm btn-outline-danger"
+                                                                            title="Eliminar documento"
+                                                                            onClick={() => eliminarDocumentoProveedor(d)}
+                                                                        >
+                                                                            <FaTrashAlt />
+                                                                        </button>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        ))}
+
+                                                        {!documentosProveedor.length && (
+                                                            <tr>
+                                                                <td colSpan="4" className="text-center text-muted py-4">
+                                                                    No hay documentos configurados en el catálogo.
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </>
+                                    )}
+                                </section>
+
+                                {/* Historial */}
+                                <section className="pv-tarjeta">
+                                    <header className="pv-tarjeta-header">
+                                        <h6><FaCalendarAlt /> Historial del registro</h6>
+                                    </header>
+                                    <ol className="pv-linea">
+                                        <li className="pv-paso pv-paso-hecho">
+                                            <span className="pv-paso-icono"><FaUserPlus /></span>
+                                            <div>
+                                                <small>Preregistro</small>
+                                                <strong>{formatoFecha(proveedorDetalle.fechaPreregistro)}</strong>
+                                                {proveedorDetalle.usuarioPreregistro && (
+                                                    <span>por {proveedorDetalle.usuarioPreregistro}</span>
+                                                )}
+                                            </div>
+                                        </li>
+                                        <li className={`pv-paso ${proveedorDetalle.fechaRegistroCompleto ? "pv-paso-hecho" : "pv-paso-pendiente"}`}>
+                                            <span className="pv-paso-icono">
+                                                {proveedorDetalle.fechaRegistroCompleto ? <FaClipboardCheck /> : <FaHourglassHalf />}
+                                            </span>
+                                            <div>
+                                                <small>Registro completo</small>
+                                                <strong>
+                                                    {proveedorDetalle.fechaRegistroCompleto
+                                                        ? formatoFecha(proveedorDetalle.fechaRegistroCompleto)
+                                                        : "Pendiente"}
+                                                </strong>
+                                                {proveedorDetalle.fechaRegistroCompleto && proveedorDetalle.usuarioRegistroCompleto && (
+                                                    <span>por {proveedorDetalle.usuarioRegistroCompleto}</span>
+                                                )}
+                                            </div>
+                                        </li>
+                                    </ol>
+                                </section>
 
                             </div>
 

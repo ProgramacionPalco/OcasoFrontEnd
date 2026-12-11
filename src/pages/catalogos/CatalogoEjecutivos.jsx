@@ -10,6 +10,7 @@ import {
     FaTrashAlt,
     FaSave
 } from "react-icons/fa";
+import { alertaAviso, alertaError, alertaExito, confirmar, mensajeDeError } from "../../utils/alertas";
 
 function CatalogoEjecutivos() {
 
@@ -37,7 +38,7 @@ function CatalogoEjecutivos() {
     const guardarEjecutivo = async () => {
 
         if (!nuevo.nombre.trim() || !nuevo.correo.trim()) {
-            alert("Completa el nombre y correo del ejecutivo.");
+            alertaAviso("Faltan datos", "Completa el nombre y correo del ejecutivo.");
             return;
         }
 
@@ -47,7 +48,7 @@ function CatalogoEjecutivos() {
                 nuevo
             );
 
-            alert(data.mensaje || "Ejecutivo registrado correctamente.");
+            alertaExito("Ejecutivo registrado", data.mensaje || "Ejecutivo registrado correctamente.");
 
             setNuevo({
                 nombre: "",
@@ -57,9 +58,9 @@ function CatalogoEjecutivos() {
             await obtenerEjecutivos();
 
         } catch (error) {
-            alert(
-                error.response?.data?.mensaje ||
-                "Error al guardar ejecutivo."
+            alertaError(
+                "Error al guardar",
+                mensajeDeError(error, "No fue posible guardar el ejecutivo.")
             );
         }
     };
@@ -84,17 +85,17 @@ function CatalogoEjecutivos() {
             setEditando(null);
             obtenerEjecutivos();
         }catch{
-            alert("Error al actualizar ejecutivo");
+            alertaError("Error al actualizar", "No fue posible actualizar el ejecutivo.");
         }
     };
 
     const eliminarEjecutivo = async (id)=>{
-        if(!window.confirm("¿Eliminar ejecutivo?")) return;
+        if(!(await confirmar("¿Eliminar ejecutivo?", "Esta acción no se puede deshacer.", "Sí, eliminar"))) return;
         try{
             await api.delete(`/catalogos/ejecutivo/${id}`);
             obtenerEjecutivos();
         }catch{
-            alert("Error al eliminar");
+            alertaError("Error al eliminar", "No fue posible eliminar el ejecutivo.");
         }
     };
 

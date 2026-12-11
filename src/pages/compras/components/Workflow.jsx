@@ -1,5 +1,3 @@
-import "../../../styles/Workflow.css";
-
 import {
     FaFileAlt,
     FaCheckCircle,
@@ -16,21 +14,21 @@ function Workflow({ detalle }) {
 
         {
             nombre: "Solicitud",
-            icono: <FaFileAlt size={20} />,
+            icono: <FaFileAlt />,
             fecha: workflow.fechaSolicitud,
             responsable: workflow.usuarioSolicitud
         },
 
         {
             nombre: "Aprobación",
-            icono: <FaCheckCircle size={20} />,
+            icono: <FaCheckCircle />,
             fecha: workflow.fechaAprobacion,
             responsable: workflow.usuarioAprobacion
         },
 
         {
             nombre: "Orden Compra",
-            icono: <FaShoppingCart size={20} />,
+            icono: <FaShoppingCart />,
             fecha: workflow.fechaOrdenCompra,
             responsable: workflow.usuarioOrdenCompra,
             numero: workflow.numeroOC
@@ -38,7 +36,7 @@ function Workflow({ detalle }) {
 
         {
             nombre: "Recepción",
-            icono: <FaBoxes size={20} />,
+            icono: <FaBoxes />,
             fecha: workflow.fechaRecepcion,
             responsable: workflow.responsableRecepcion,
             estatusRecepcion: workflow.estatusRecepcion
@@ -46,21 +44,14 @@ function Workflow({ detalle }) {
 
         {
             nombre: "Entregada",
-            icono: <FaClipboardCheck size={20} />,
+            icono: <FaClipboardCheck />,
             fecha: workflow.fechaEntrega,
             responsable: workflow.responsableEntrega
         }
 
     ];
 
-    const ultimoCompletado =
-    pasos.reduce((ultimo, paso, indice) => {
-        if (paso.fecha)
-            return indice;
-        return ultimo;
-    }, -1);
-
-    const pasosConEstado = pasos.map((paso, indice) => {
+    const pasosConEstado = pasos.map((paso) => {
 
         let estado = "pendiente";
 
@@ -106,101 +97,62 @@ function Workflow({ detalle }) {
         };
     });
 
-    const completados =
-        pasosConEstado.filter(x => x.estado === "completado").length;
+    const etiquetaEstado = {
+        completado: "Completado",
+        parcial: "Recepción parcial",
+        pendiente: "Pendiente"
+    };
 
-    const porcentaje =
-        ((completados - 1) / (pasosConEstado.length - 1)) * 100;
-        console.log(pasosConEstado);
     return (
 
-        <div className="workflow-card">
+        <ol className="rq-flujo">
 
-            <div className="overflow-x-auto">
+            {pasosConEstado.map((paso, index) => (
 
-            <div className="workflow" style={{ minWidth: "480px" }}>
+                <li
+                    key={index}
+                    className={`rq-paso rq-paso-${paso.estado}`}
+                >
 
-                <div className="workflow-line"></div>
+                    <div className="rq-paso-circulo">
+                        {paso.icono}
+                    </div>
 
-                    {pasosConEstado.map((paso, index) => (
+                    <div className="rq-paso-texto">
 
-                        <div
-                            key={index}
-                            className="workflow-step"
-                        >
-
-                            <div
-                                className="workflow-circle"
-                                style={{
-                                    backgroundColor:
-                                        paso.estado === "completado"
-                                            ? "#198754"
-                                            : paso.estado === "parcial"
-                                                ? "#ffc107"
-                                                : "#adb5bd"
-                                }}
-                            >
-                                {paso.icono}
-                            </div>
-
-                            <div className="workflow-title">
-
-                                {paso.nombre}
-
-                            </div>
-
-                            <div className="workflow-date">
-
-                                {
-                                    paso.fecha
-                                        ? new Date(paso.fecha).toLocaleDateString("es-MX")
-                                        : "--"
-                                }
-                                {paso.estado === "parcial" && (
-                                    <div
-                                        style={{
-                                            color: "#b58100",
-                                            fontWeight: "600",
-                                            fontSize: "12px"
-                                        }}
-                                    >
-                                        Recepción parcial
-                                    </div>
-                                )}
-
-                            </div>
-
-                            {
-                                paso.responsable &&
-
-                                <div className="workflow-user">
-
-                                    {paso.responsable}
-
-                                </div>
-                            }
-
-                            {
-                                paso.numero &&
-
-                                <div className="workflow-oc">
-
-                                    OC: {paso.numero}
-
-                                </div>
-                            }
-
+                        <div className="rq-paso-titulo">
+                            {paso.nombre}
                         </div>
 
-                    ))
+                        <span className="rq-paso-estado">
+                            {etiquetaEstado[paso.estado]}
+                        </span>
 
-                }
+                        <div className="rq-paso-fecha">
+                            {paso.fecha
+                                ? new Date(paso.fecha).toLocaleDateString("es-MX")
+                                : "--"}
+                        </div>
 
-            </div>
+                        {paso.responsable && (
+                            <div className="rq-paso-usuario">
+                                {paso.responsable}
+                            </div>
+                        )}
 
-            </div>
+                        {paso.numero && (
+                            <div className="rq-paso-oc">
+                                OC: {paso.numero}
+                            </div>
+                        )}
 
-        </div>
+                    </div>
+
+                </li>
+
+            ))}
+
+        </ol>
 
     );
 

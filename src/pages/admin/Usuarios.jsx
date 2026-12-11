@@ -20,6 +20,7 @@ import {
   FaBuilding,
   FaUserShield
 } from "react-icons/fa";
+import { alertaAviso, alertaExito } from "../../utils/alertas";
 
 const FILTROS_ESTADO = [
   { valor: "todos", texto: "Todos", icono: <FaUsers />, tono: "primary" },
@@ -128,19 +129,19 @@ export default function Usuarios() {
 const guardarUsuario = async ()=>{
 
   if(!form.nombre || !form.email){
-    alert("Nombre y email son obligatorios")
+    alertaAviso("Faltan datos", "Nombre y email son obligatorios.")
     return
   }
 
   if(!usuarioEditar){
 
     if(!form.password){
-      alert("Debe ingresar una contraseña")
+      alertaAviso("Falta la contraseña", "Debe ingresar una contraseña.")
       return
     }
 
     if(form.password !== form.confirmPassword){
-      alert("Las contraseñas no coinciden")
+      alertaAviso("Contraseñas distintas", "Las contraseñas no coinciden.")
       return
     }
 
@@ -185,7 +186,7 @@ const guardarUsuario = async ()=>{
     setModalPassword(false);
     setPassword("");
 
-    alert("Password actualizado");
+    alertaExito("Contraseña actualizada", "La contraseña se actualizó correctamente.");
 
   };
 

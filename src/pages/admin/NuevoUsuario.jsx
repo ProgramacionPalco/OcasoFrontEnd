@@ -1,6 +1,7 @@
 import { useState } from "react";
 import axios from "axios";
 import { FaUserPlus, FaUser, FaEnvelope, FaLock, FaSave } from "react-icons/fa";
+import { alertaError, alertaExito } from "../../utils/alertas";
 
 export default function NuevoUsuario() {
 
@@ -17,11 +18,11 @@ export default function NuevoUsuario() {
 
       await axios.post("/api/usuarios", usuario);
 
-      alert("Usuario creado");
+      alertaExito("Usuario creado", "El usuario se registró correctamente.");
 
     } catch {
 
-      alert("Error al crear usuario");
+      alertaError("Error al crear usuario", "No fue posible registrar el usuario.");
 
     }
 

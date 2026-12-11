@@ -134,7 +134,30 @@ export const agregarDocumentoRequisicion = (idRequisicion, archivo, comentario) 
 export const generarExcelRequisicion = (id) =>
     api.get(`/compras/requisicion/${id}/excel`, {
         responseType: "blob"
-    });
+});
+
+// Actualizar requisición
+export const editarRequisicion = async (id, datos) => {
+    return await api.put(
+        `/compras/requisicion/${id}/editar`,
+        datos
+    );
+};
+
+// Catálogo de empresas
+export const obtenerEmpresas = () => {
+    return api.get("/compras/catalogos/empresas");
+};
+
+// Catálogo de categorías
+export const obtenerCategorias = () => {
+    return api.get("/compras/catalogos/categorias");
+};
+
+// Catálogo de clasificaciones de póliza
+export const obtenerPolizas = () => {
+    return api.get("/compras/catalogos/polizas");
+};
 
 export default api;
 //import axios from "axios";

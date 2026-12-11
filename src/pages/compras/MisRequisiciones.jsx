@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import DataTable from "react-data-table-component";
 import {
+        FaFilter,
     FaPlus,
     FaSearch,
     FaEye,
@@ -10,11 +11,13 @@ import {
     FaShoppingCart,
     FaTruck,
     FaCheckCircle,
+    FaTimes,
     FaTimesCircle
 } from "react-icons/fa";
 
 import { obtenerMisRequisiciones } from "../../services/api";
-import estilosTabla from "../../components/estilosTabla";
+import estilosTabla, { paginacionEs } from "../../components/estilosTabla";
+import { alertaError } from "../../utils/alertas";
 
 // Tarjetas de filtro rápido (usan el mismo filtro de estado del select)
 const FILTROS_ESTADO = [
@@ -25,6 +28,18 @@ const FILTROS_ESTADO = [
     { valor: "Entregada", texto: "Entregadas", icono: <FaCheckCircle />, tono: "success" },
     { valor: "Rechazada", texto: "Rechazadas", icono: <FaTimesCircle />, tono: "danger" }
 ];
+
+// Avance de cada estado en el flujo: Solicitud → Aprobación → OC → Recepción → Entrega
+const PASOS_ESTADO = {
+    "Pendiente aprobación": 1,
+    "Por comprar": 2,
+    "Pendiente recepción": 3,
+    "Recepción parcial": 3,
+    "Lista para entregar": 4,
+    "Entregada": 5
+};
+
+const TOTAL_PASOS = 5;
 
 export default function MisRequisiciones() {
 
@@ -62,6 +77,11 @@ export default function MisRequisiciones() {
             console.error(
                 "Error cargando mis requisiciones:",
                 error.response?.data || error
+            );
+
+            alertaError(
+                "No fue posible cargar tus requisiciones",
+                "Intenta de nuevo en unos momentos."
             );
 
         } finally {
@@ -187,6 +207,23 @@ export default function MisRequisiciones() {
             ? requisiciones.length
             : requisiciones.filter((r) => obtenerEstado(r) === valor).length;
 
+    const hayFiltros = busqueda.trim() !== "" || estado !== "Todos";
+
+    const limpiarFiltros = () => {
+        setBusqueda("");
+        setEstado("Todos");
+    };
+
+    // Monto de lo que sigue vivo (sin rechazadas ni canceladas)
+    const montoActivo = requisiciones
+        .filter((r) => !["Rechazada", "Cancelada"].includes(obtenerEstado(r)))
+        .reduce((a, r) => a + Number(r.total || 0), 0);
+
+    const montoFiltrado = requisicionesFiltradas
+        .reduce((a, r) => a + Number(r.total || 0), 0);
+
+    const verDetalle = (row) => navigate(`/compras/detalle/${row.id}`);
+
     const formatoMoneda = (valor) =>
         Number(valor ?? 0)
             .toLocaleString(
@@ -211,7 +248,7 @@ export default function MisRequisiciones() {
                 <span className="mr-folio">REQ-{row.id}</span>
             ),
             sortable: true,
-            width: "120px"
+            width: "105px"
         },
 
         {
@@ -223,7 +260,8 @@ export default function MisRequisiciones() {
                 </span>
             ),
             sortable: true,
-            grow: 2
+            grow: 3,
+            minWidth: "200px"
         },
 
         {
@@ -234,7 +272,8 @@ export default function MisRequisiciones() {
                     ? <span className="mr-categoria">{row.categoria}</span>
                     : <span className="text-muted">—</span>
             ),
-            sortable: true
+            sortable: true,
+            minWidth: "130px"
         },
 
         {
@@ -247,7 +286,8 @@ export default function MisRequisiciones() {
                         month: "short",
                         year: "numeric"
                     }),
-            sortable: true
+            sortable: true,
+            width: "115px"
         },
 
         {
@@ -259,49 +299,68 @@ export default function MisRequisiciones() {
                 </strong>
             ),
             sortable: true,
-            right: true
+            right: true,
+            width: "130px"
         },
 
         {
             name: "Estado",
+            selector: row => obtenerEstado(row),
             cell: row => {
 
                 const estadoActual =
                     obtenerEstado(row);
 
+                const paso = PASOS_ESTADO[estadoActual];
+
                 return (
-                    <span
-                        className={
-                            obtenerClaseEstado(
-                                estadoActual
-                            )
-                        }
-                    >
-                        <span className="estatus-punto" />
-                        {estadoActual}
-                    </span>
+                    <div className="mr-estado">
+                        <span
+                            className={
+                                obtenerClaseEstado(
+                                    estadoActual
+                                )
+                            }
+                        >
+                            <span className="estatus-punto" />
+                            {estadoActual}
+                        </span>
+
+                        {paso && (
+                            <span
+                                className="mr-avance"
+                                title={`Paso ${paso} de ${TOTAL_PASOS}`}
+                                aria-label={`Paso ${paso} de ${TOTAL_PASOS}`}
+                            >
+                                {Array.from({ length: TOTAL_PASOS }, (_, i) => (
+                                    <span
+                                        key={i}
+                                        className={`mr-avance-seg ${i < paso ? "lleno" : ""} ${paso === TOTAL_PASOS ? "completo" : ""}`}
+                                    />
+                                ))}
+                            </span>
+                        )}
+                    </div>
                 );
             },
+            sortable: true,
             minWidth: "190px"
         },
 
         {
-            name: "Acciones",
+            name: "",
             cell: row => (
 
                 <button
+                    type="button"
                     className="btn dash-btn-tabla dash-btn-suave"
-                    onClick={() =>
-                        navigate(
-                            `/compras/detalle/${row.id}`
-                        )
-                    }
+                    onClick={() => verDetalle(row)}
                 >
                     <FaEye /> Ver
                 </button>
 
             ),
-            width: "110px",
+            width: "95px",
             right: true
         }
 
@@ -328,15 +387,22 @@ export default function MisRequisiciones() {
                     </div>
                 </div>
 
-                <button
-                    className="btn btn-light dash-btn-hero"
-                    onClick={() =>
-                        navigate("/compras/nueva")
-                    }
-                >
-                    <FaPlus />
-                    Nueva requisición
-                </button>
+                <div className="rq-hero-lado">
+                    <div className="nr-hero-total">
+                        <span>Monto en proceso</span>
+                        <strong>{cargando ? "—" : formatoMoneda(montoActivo)}</strong>
+                    </div>
+
+                    <button
+                        className="btn btn-light dash-btn-hero"
+                        onClick={() =>
+                            navigate("/compras/nueva")
+                        }
+                    >
+                        <FaPlus />
+                        Nueva requisición
+                    </button>
+                </div>
 
             </div>
 
@@ -371,9 +437,9 @@ export default function MisRequisiciones() {
 
             <div className="dash-panel p-0 overflow-hidden mb-4">
 
-                <div className="listado-toolbar">
+                <div className="listado-toolbar mr-toolbar">
 
-                    <div className="d-flex flex-wrap gap-2 flex-grow-1">
+                    <div className="mr-toolbar-filtros">
 
                         <div className="explorador-buscar listado-buscar">
                             <FaSearch />
@@ -388,60 +454,87 @@ export default function MisRequisiciones() {
                                 }
                                 aria-label="Buscar requisición"
                             />
+                            {busqueda && (
+                                <button
+                                    type="button"
+                                    className="pc-limpiar"
+                                    title="Limpiar búsqueda"
+                                    aria-label="Limpiar búsqueda"
+                                    onClick={() => setBusqueda("")}
+                                >
+                                    <FaTimes />
+                                </button>
+                            )}
                         </div>
 
-                        <select
-                            className="form-select listado-select"
-                            value={estado}
-                            onChange={(e) =>
-                                setEstado(
-                                    e.target.value
-                                )
-                            }
-                            aria-label="Filtrar por estado"
-                        >
+                        <div className="mr-select">
+                            <FaFilter />
+                            <select
+                                className="form-select listado-select"
+                                value={estado}
+                                onChange={(e) =>
+                                    setEstado(
+                                        e.target.value
+                                    )
+                                }
+                                aria-label="Filtrar por estado"
+                            >
 
-                            <option value="Todos">Todos los estados</option>
+                                <option value="Todos">Todos los estados</option>
 
-                            <option value="Pendiente aprobación">
-                                Pendiente aprobación
-                            </option>
+                                <option value="Pendiente aprobación">
+                                    Pendiente aprobación
+                                </option>
 
-                            <option value="Por comprar">
-                                Por comprar
-                            </option>
+                                <option value="Por comprar">
+                                    Por comprar
+                                </option>
 
-                            <option value="Pendiente recepción">
-                                Pendiente recepción
-                            </option>
+                                <option value="Pendiente recepción">
+                                    Pendiente recepción
+                                </option>
 
-                            <option value="Recepción parcial">
-                                Recepción parcial
-                            </option>
+                                <option value="Recepción parcial">
+                                    Recepción parcial
+                                </option>
 
-                            <option value="Lista para entregar">
-                                Lista para entregar
-                            </option>
+                                <option value="Lista para entregar">
+                                    Lista para entregar
+                                </option>
 
-                            <option value="Entregada">
-                                Entregada
-                            </option>
+                                <option value="Entregada">
+                                    Entregada
+                                </option>
 
-                            <option value="Rechazada">
-                                Rechazada
-                            </option>
+                                <option value="Rechazada">
+                                    Rechazada
+                                </option>
 
-                            <option value="Cancelada">
-                                Cancelada
-                            </option>
+                                <option value="Cancelada">
+                                    Cancelada
+                                </option>
 
-                        </select>
+                            </select>
+                        </div>
+
+                        {hayFiltros && (
+                            <button
+                                type="button"
+                                className="btn btn-link mr-limpiar"
+                                onClick={limpiarFiltros}
+                            >
+                                <FaTimes /> Limpiar filtros
+                            </button>
+                        )}
 
                     </div>
 
                     <span className="listado-contador">
                         Mostrando <strong>{requisicionesFiltradas.length.toLocaleString("es-MX")}</strong> de{" "}
                         <strong>{requisiciones.length.toLocaleString("es-MX")}</strong>
+                        {requisicionesFiltradas.length > 0 && (
+                            <> · <strong>{formatoMoneda(montoFiltrado)}</strong></>
+                        )}
                     </span>
 
                 </div>
@@ -463,11 +556,10 @@ export default function MisRequisiciones() {
                         25,
                         50
                     ]}
-                    paginationComponentOptions={{
-                        rowsPerPageText: "Filas por página:",
-                        rangeSeparatorText: "de"
-                    }}
+                    paginationComponentOptions={paginacionEs}
                     highlightOnHover
+                    pointerOnHover
+                    onRowClicked={verDetalle}
                     responsive
                     persistTableHead
                     customStyles={estilosTabla}
@@ -479,6 +571,15 @@ export default function MisRequisiciones() {
                                     ? "Ninguna requisición coincide con los filtros."
                                     : "No tienes requisiciones registradas."}
                             </span>
+                            {hayFiltros && (
+                                <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-primary"
+                                    onClick={limpiarFiltros}
+                                >
+                                    Limpiar filtros
+                                </button>
+                            )}
                         </div>
                     }
                 />

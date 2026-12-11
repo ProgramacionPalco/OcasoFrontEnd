@@ -13,8 +13,10 @@ import {
     FaShoppingCart,
     FaHourglassHalf,
     FaSyncAlt,
-    FaCheckCircle
+    FaCheckCircle,
+    FaEdit
 } from "react-icons/fa";
+import { alertaError } from "../../utils/alertas";
 
 const FILTROS = [
     { valor: "por-generar", texto: "Por generar", desc: "Aprobadas sin orden de compra", icono: <FaHourglassHalf />, tono: "warning" },
@@ -77,7 +79,7 @@ function PendientesCompra() {
         }
         catch (error) {
             console.error("Error al generar Excel:", error);
-            alert("No fue posible generar el Excel de la requisición.");
+            alertaError("Error al generar Excel", "No fue posible generar el Excel de la requisición.");
         }
     };
 
@@ -132,7 +134,7 @@ function PendientesCompra() {
             selector: row => row.id,
             cell: row => <span className="mr-folio">REQ-{row.id}</span>,
             sortable: true,
-            width: "110px"
+            width: "95px"
         },
 
         {
@@ -145,8 +147,8 @@ function PendientesCompra() {
                 </div>
             ),
             sortable: true,
-            grow: 2,
-            minWidth: "200px"
+            grow: 1.5,
+            minWidth: "150px"
         },
 
         {
@@ -154,7 +156,19 @@ function PendientesCompra() {
             selector: row => row.solicitante,
             cell: row => <span className="pc-texto">{row.solicitante}</span>,
             sortable: true,
-            grow: 1.5,
+            grow: 1,
+            minWidth: "125px"
+        },
+
+        {
+            name: "Descripción",
+            selector: row => row.descripcion,
+            cell: row => (
+                row.descripcion
+                    ? <span className="pc-descripcion" title={row.descripcion}>{row.descripcion}</span>
+                    : <span className="text-muted">—</span>
+            ),
+            grow: 2.5,
             minWidth: "150px"
         },
 
@@ -167,7 +181,7 @@ function PendientesCompra() {
                     : <span className="text-muted">—</span>
             ),
             sortable: true,
-            minWidth: "130px"
+            minWidth: "115px"
         },
 
         {
@@ -183,7 +197,7 @@ function PendientesCompra() {
                 </span>
             ),
             sortable: true,
-            width: "120px"
+            width: "100px"
         },
 
         {
@@ -199,7 +213,7 @@ function PendientesCompra() {
             ),
             sortable: true,
             right: true,
-            width: "140px"
+            width: "110px"
         },
 
         {
@@ -209,15 +223,29 @@ function PendientesCompra() {
 
                     {/* ADMINISTRAR ORDEN DE COMPRA / VER ÓRDENES (acción principal) */}
                     {filtroEstado === "por-generar" ? (
-                        <button
-                            className="btn btn-success dash-btn-tabla"
-                            title="Administrar orden de compra"
-                            onClick={() =>
-                                navigate(`/compras/orden-compra/${row.id}`)
-                            }
-                        >
-                            <FaClipboardList /> Administrar OC
-                        </button>
+                        <>
+                            <button
+                                className="btn btn-warning dash-btn-tabla"
+                                title="Editar requisición"
+                                onClick={() =>
+                                    navigate(`/compras/detalle/${row.id}`, {
+                                        state: { modoEdicion: true }
+                                    })
+                                }
+                            >
+                                <FaEdit /> Editar
+                            </button>
+
+                            <button
+                                className="btn btn-success dash-btn-tabla"
+                                title="Administrar orden de compra"
+                                onClick={() =>
+                                    navigate(`/compras/orden-compra/${row.id}`)
+                                }
+                            >
+                                <FaClipboardList /> Administrar OC
+                            </button>
+                        </>
                     ) : (
                         <button
                             className="btn dash-btn-tabla dash-btn-suave"
@@ -254,7 +282,7 @@ function PendientesCompra() {
 
                 </div>
             ),
-            width: "240px",
+            width: "300px",
             right: true,
             ignoreRowClick: true
         }
@@ -317,7 +345,7 @@ function PendientesCompra() {
                         <FaSearch />
                         <input
                             type="text"
-                            placeholder="REQ, solicitante, empresa, categoría..."
+                            placeholder="REQ, solicitante, empresa, descripción..."
                             value={busqueda}
                             onChange={(e) =>
                                 setBusqueda(e.target.value)

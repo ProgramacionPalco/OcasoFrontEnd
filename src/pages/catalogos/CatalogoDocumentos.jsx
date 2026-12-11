@@ -17,6 +17,7 @@ import {
     FaCalendarAlt,
     FaExclamationCircle
 } from "react-icons/fa";
+import { alertaError, confirmar } from "../../utils/alertas";
 
 const FORM_VACIO = {
     nombreDocumento: "",
@@ -119,19 +120,19 @@ const guardarDocumento = async () => {
         });
 
     } catch {
-        alert("Error al guardar documento");
+        alertaError("Error al guardar", "No fue posible guardar el documento.");
     }
 
 };
 
 const eliminarDocumento = async (id) => {
-    if(!window.confirm("¿Eliminar documento?"))
+    if(!(await confirmar("¿Eliminar documento?", "Esta acción no se puede deshacer.", "Sí, eliminar")))
         return;
     try{
         await api.delete(`/catalogos/documentos/${id}`);
         obtenerDocumentos();
     }catch{
-        alert("Error al eliminar documento");
+        alertaError("Error al eliminar", "No fue posible eliminar el documento.");
     }
 };
 

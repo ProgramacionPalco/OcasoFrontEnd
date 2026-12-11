@@ -5,6 +5,7 @@ import {
     registrarRecepcion,
     registrarEntrega
 } from "../../services/api";
+import { alertaAviso, alertaError, alertaExito, confirmar, mensajeDeError } from "../../utils/alertas";
 
 
 function DetalleOrdenCompra() {
@@ -58,7 +59,8 @@ function DetalleOrdenCompra() {
 
         if (productos.length === 0) {
 
-            alert(
+            alertaAviso(
+                "Faltan cantidades",
                 "Captura la cantidad recibida de al menos un producto."
             );
 
@@ -84,9 +86,9 @@ function DetalleOrdenCompra() {
             const { data } =
                 await registrarRecepcion(dto);
 
-            alert(
-                data.message ||
-                "Recepción registrada correctamente."
+            alertaExito(
+                "Recepción registrada",
+                data.message || "Recepción registrada correctamente."
             );
 
 
@@ -103,9 +105,9 @@ function DetalleOrdenCompra() {
 
             console.error(error);
 
-            alert(
-                error.response?.data?.message ||
-                "No fue posible registrar la recepción."
+            alertaError(
+                "No fue posible registrar la recepción",
+                mensajeDeError(error, "Intenta de nuevo en unos momentos.")
             );
 
         }
@@ -118,9 +120,13 @@ function DetalleOrdenCompra() {
 
     const guardarEntrega = async () => {
 
-        if (!window.confirm(
-            "¿Confirmas que la requisición fue entregada?"
-        )) {
+        const confirmado = await confirmar(
+            "¿Confirmas la entrega?",
+            "La requisición se marcará como entregada.",
+            "Sí, entregar"
+        );
+
+        if (!confirmado) {
             return;
         }
 
@@ -135,9 +141,9 @@ function DetalleOrdenCompra() {
 
             const { data } = await registrarEntrega(dto);
 
-            alert(
-                data.message ||
-                "Requisición entregada correctamente."
+            alertaExito(
+                "Entrega registrada",
+                data.message || "Requisición entregada correctamente."
             );
 
             setMostrarEntrega(false);
@@ -151,9 +157,9 @@ function DetalleOrdenCompra() {
 
             console.error(error);
 
-            alert(
-                error.response?.data?.message ||
-                "No fue posible registrar la entrega."
+            alertaError(
+                "No fue posible registrar la entrega",
+                mensajeDeError(error, "Intenta de nuevo en unos momentos.")
             );
 
         }
@@ -177,7 +183,7 @@ function DetalleOrdenCompra() {
 
             console.error(error);
 
-            alert("No fue posible cargar la Orden de Compra.");
+            alertaError("Error al cargar", "No fue posible cargar la Orden de Compra.");
 
         }
         finally {
