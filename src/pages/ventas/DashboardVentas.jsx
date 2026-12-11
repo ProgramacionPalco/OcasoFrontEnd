@@ -14,8 +14,15 @@ import {
   FaChevronRight,
   FaHistory,
   FaInbox,
+  FaCalendarAlt,
+  FaComment,
+  FaTimes,
 } from "react-icons/fa";
-import { TextField, MenuItem } from "@mui/material";
+import Select from "react-select";
+import Paginacion from "../../components/Paginacion";
+import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+import "dayjs/locale/es";
 import api from "../../services/api";
 import { DataGrid } from "@mui/x-data-grid";
 import {
@@ -30,6 +37,9 @@ import {
 import { Bar, Doughnut } from "react-chartjs-2";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, ArcElement, Tooltip, Legend);
+
+dayjs.extend(relativeTime);
+dayjs.locale("es");
 
 const NOMBRES_MESES = [
   "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -75,6 +85,180 @@ const estiloGrid = {
   },
 };
 
+const OPCIONES_MESES = NOMBRES_MESES.map((nombre, i) => ({ value: i + 1, label: nombre }));
+
+const PORTAL_SELECT = { menuPortal: (base) => ({ ...base, zIndex: 1060 }) };
+
+const normalizar = (texto) =>
+  String(texto ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+
+// Grupo del estatus (mismos colores que en Prospectos)
+const grupoEstatus = (descripcion) => {
+  const n = normalizar(descripcion);
+  if (n.startsWith("prospec")) return "prospeccion";
+  if (n.startsWith("cotiz")) return "cotizacion";
+  if (n.startsWith("interm")) return "intermedio";
+  if (n.startsWith("alta")) return "altas";
+  return "otro";
+};
+
+// Color del avatar según la inicial (igual que en Clientes)
+const TONOS_AVATAR = ["azul", "verde", "morado", "naranja", "turquesa", "rosa"];
+const tonoAvatar = (texto) => {
+  const c = (texto || "?").trim().toUpperCase().charCodeAt(0) || 0;
+  return TONOS_AVATAR[c % TONOS_AVATAR.length];
+};
+
+const inicialesDe = (nombre) =>
+  String(nombre ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p.charAt(0).toUpperCase())
+    .join("") || "?";
+
+const formatoFechaHora = (value) =>
+  value
+    ? new Date(value).toLocaleString("es-MX", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    })
+    : "Sin fecha";
+
+// Paginado de una lista; la página se ajusta sola si la lista se hace más corta
+function usePaginado(total, inicial = 15) {
+  const [estado, setEstado] = useState({ pagina: 1, porPagina: inicial });
+  const totalPaginas = Math.max(1, Math.ceil(total / estado.porPagina));
+  const pagina = Math.min(estado.pagina, totalPaginas);
+  return {
+    pagina,
+    porPagina: estado.porPagina,
+    desde: (pagina - 1) * estado.porPagina,
+    hasta: pagina * estado.porPagina,
+    setPagina: (p) => setEstado((e) => ({ ...e, pagina: p })),
+    setPorPagina: (n) => setEstado({ pagina: 1, porPagina: n }),
+  };
+}
+
+function PaginacionLista({ total, paginado }) {
+  if (total === 0) return null;
+  return (
+    <Paginacion
+      total={total}
+      pagina={paginado.pagina}
+      porPagina={paginado.porPagina}
+      onPagina={paginado.setPagina}
+      onPorPagina={paginado.setPorPagina}
+    />
+  );
+}
+
+// Etiqueta de estatus con el color de su grupo
+function EtiquetaEstatus({ texto }) {
+  if (!texto) return <span className="text-muted">—</span>;
+  return (
+    <span
+      className={`estatus-pastilla estatus-etiqueta dv-estatus estatus-grupo-${grupoEstatus(texto)}`}
+      title={texto}
+    >
+      <span className="estatus-punto" />
+      <span className="dv-estatus-texto">{texto}</span>
+    </span>
+  );
+}
+
+// Fecha corta y, debajo, hace cuánto
+function CeldaFecha({ valor }) {
+  if (!valor) return <span className="text-muted">—</span>;
+  return (
+    <div className="prospecto-fecha-celda">
+      <span>{dayjs(valor).format("DD/MM/YYYY HH:mm")}</span>
+      <small>{dayjs(valor).fromNow()}</small>
+    </div>
+  );
+}
+
+// Nombre con avatar de color y el folio debajo
+function CeldaNombre({ nombre, folio, vacio }) {
+  return (
+    <span className="dv-nombre">
+      <span className={`cliente-avatar cl-avatar-${tonoAvatar(nombre)}`}>
+        {(nombre || "?").trim().charAt(0).toUpperCase()}
+      </span>
+      <span className="cl-nombre-texto">
+        <span className="dv-nombre-principal text-truncate" title={nombre}>{nombre || vacio}</span>
+        <span className="cl-nombre-id">{folio}</span>
+      </span>
+    </span>
+  );
+}
+
+function CeldaEjecutivo({ nombre }) {
+  if (!nombre) return <span className="text-muted fst-italic">Sin asignar</span>;
+  return (
+    <span className="dv-ejecutivo" title={nombre}>
+      <span className="dv-ejecutivo-avatar">{inicialesDe(nombre)}</span>
+      <span className="text-truncate">{nombre}</span>
+    </span>
+  );
+}
+
+// Modal del dashboard: encabezado de color, resumen, cuerpo con scroll y pie fijo.
+// Se cierra con la ✕, con "Cerrar" o al dar clic fuera.
+function ModalVentas({ tono, icono, titulo, subtitulo, resumen, pie, onCerrar, children }) {
+  return (
+    <div className="modal-overlay dv-overlay" onClick={onCerrar}>
+      <div
+        className={`modal-box-prospectos dash dv-modal dv-modal-${tono}`}
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="dv-modal-header">
+          <span className="dv-modal-icono">{icono}</span>
+          <div className="dv-modal-titulos">
+            <h2>{titulo}</h2>
+            <span className="dv-modal-subtitulo">{subtitulo}</span>
+          </div>
+          <button type="button" className="dv-modal-cerrar" onClick={onCerrar} title="Cerrar">
+            <FaTimes />
+          </button>
+        </div>
+
+        {resumen && <div className="dv-modal-resumen">{resumen}</div>}
+
+        <div className="dv-modal-cuerpo">{children}</div>
+
+        <div className="dv-modal-pie">
+          <div className="dv-modal-pie-paginacion">{pie}</div>
+          <button type="button" className="btn btn-secondary dash-btn" onClick={onCerrar}>
+            Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Chip del resumen de un modal
+function ChipResumen({ valor, texto, color }) {
+  return (
+    <span className="dv-chip">
+      {color && <span className="dv-chip-punto" style={{ background: color }} />}
+      <strong>{valor}</strong> {texto}
+    </span>
+  );
+}
+
 // Variación porcentual contra el mes anterior
 function Delta({ valor }) {
   if (valor === null) return null;
@@ -103,6 +287,7 @@ function DashboardVentas() {
   const [modalClientes, setModalClientes] = useState(false);
   const [modalProspectos, setModalProspectos] = useState(false);
   const [modalProspectosHistorial, setModalProspectosHistorial] = useState(false);
+  const [historialDe, setHistorialDe] = useState(null);
   const [isMobile, setIsMobile] = useState(false);
 
   const [mes, setMes] = useState(new Date().getMonth() + 1);
@@ -230,21 +415,25 @@ function DashboardVentas() {
       return () => window.removeEventListener("resize", handleResize);
     }, []);
 
-  const formatearFecha = (value) =>
-    value
-      ? new Date(value).toLocaleString("es-MX", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-      })
-      : "Sin fecha";
+  const formatearFecha = formatoFechaHora;
 
-  const abrirHistorial = async (id) => {
-    await obtenerEstatusHistorial(id);
+  // Paginado de la tabla principal y de los modales
+  const paginadoTabla = usePaginado(prospectos.length);
+  const paginadoClientes = usePaginado(clientes.length);
+  const paginadoProspectos = usePaginado(prospectos.length);
+
+  // Hay cambios en los selects que aún no se aplican con "Filtrar"
+  const hayCambios = mes !== periodo.mes || año !== periodo.año;
+
+  const abrirHistorial = async (prospecto) => {
+    setHistorialDe(prospecto);
+    await obtenerEstatusHistorial(prospecto.id);
     setModalProspectosHistorial(true);
+  };
+
+  const cerrarHistorial = () => {
+    setModalProspectosHistorial(false);
+    setHistorialDe(null);
   };
 
   const filtrar = async () => {
@@ -259,115 +448,84 @@ function DashboardVentas() {
   };
 
   const columnsClientes = [
-    { field: "id", headerName: "id", width: 60, minWidth: 50 },
-    {
-      field: "fecha",
-      headerName: "Fecha registro",
-      width: 140,
-      minWidth: 120,
-      valueFormatter: (value) =>
-        value
-          ? new Date(value).toLocaleString("es-MX", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          })
-          : "",
-    },
     {
       field: "razonSocial",
-      headerName: "Razon Social",
+      headerName: "Cliente",
       flex: 1,
-      minWidth: 200,
-    },
-    { field: "rfc", headerName: "Rfc", width: 140, minWidth: 120 },
-  ];
-
-  const columnsProspectos = [
-    { field: "id", headerName: "id", width: 60, minWidth: 50 },
-    {
-      field: "fechaRegistro",
-      headerName: "Fecha registro",
-      width: 140,
-      minWidth: 120,
-      valueFormatter: (value) =>
-        value
-          ? new Date(value).toLocaleString("es-MX", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          })
-          : "",
-    },
-    {
-      field: "nombre",
-      headerName: "Nombre",
-      flex: 1,
-      minWidth: 200,
-    },
-    { field: "ejecutivo", headerName: "Ejecutivo", width: 160, minWidth: 150 },
-    { field: "estatus", headerName: "Estatus", width: 160, minWidth: 150 },
-  ];
-
-  const columnsProspectosDetalles = [
-    { field: "id", headerName: "Folio", width: 80, minWidth: 70 },
-    {
-      field: "fechaRegistro",
-      headerName: "Fecha registro",
-      width: 150,
-      minWidth: 130,
-      valueFormatter: (value) =>
-        value
-          ? new Date(value).toLocaleString("es-MX", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            hour12: false,
-          })
-          : "",
-    },
-    {
-      field: "nombre",
-      headerName: "Nombre",
-      flex: 1,
-      minWidth: 200,
+      minWidth: 260,
       renderCell: (params) => (
-        <span className="fw-semibold text-truncate">{params.value}</span>
+        <CeldaNombre nombre={params.value} folio={`Cliente #${params.row.id}`} vacio="Sin razón social" />
       ),
     },
-    { field: "ejecutivo", headerName: "Ejecutivo", width: 180, minWidth: 150 },
     {
-      field: "estatus",
-      headerName: "Estatus",
+      field: "rfc",
+      headerName: "RFC",
       width: 170,
       minWidth: 150,
       renderCell: (params) =>
-        params.value ? (
-          <span className="dash-estatus">{params.value}</span>
-        ) : (
-          "—"
-        ),
+        params.value ? <span className="cliente-rfc">{params.value}</span> : <span className="text-muted">—</span>,
     },
     {
+      field: "fecha",
+      headerName: "Fecha registro",
+      width: 170,
+      minWidth: 150,
+      renderCell: (params) => <CeldaFecha valor={params.value} />,
+    },
+  ];
+
+  const columnaNombreProspecto = {
+    field: "nombre",
+    headerName: "Prospecto",
+    flex: 1,
+    minWidth: 240,
+    renderCell: (params) => (
+      <CeldaNombre nombre={params.value} folio={`Folio #${params.row.id}`} vacio="Sin nombre" />
+    ),
+  };
+
+  const columnasProspectoComunes = [
+    columnaNombreProspecto,
+    {
+      field: "fechaRegistro",
+      headerName: "Fecha registro",
+      width: 170,
+      minWidth: 150,
+      renderCell: (params) => <CeldaFecha valor={params.value} />,
+    },
+    {
+      field: "ejecutivo",
+      headerName: "Ejecutivo",
+      width: 200,
+      minWidth: 170,
+      renderCell: (params) => <CeldaEjecutivo nombre={params.value} />,
+    },
+    {
+      field: "estatus",
+      headerName: "Estatus",
+      width: 190,
+      minWidth: 160,
+      renderCell: (params) => <EtiquetaEstatus texto={params.value} />,
+    },
+  ];
+
+  const columnsProspectos = columnasProspectoComunes;
+
+  const columnsProspectosDetalles = [
+    ...columnasProspectoComunes,
+    {
       field: "historial",
-      headerName: "Historial",
-      width: 150,
-      minWidth: 140,
+      headerName: "",
+      width: 140,
+      minWidth: 130,
       sortable: false,
       filterable: false,
+      disableColumnMenu: true,
       renderCell: (params) => (
         <button
           type="button"
-          className="btn btn-outline-primary btn-sm dash-btn-tabla"
-          onClick={() => abrirHistorial(params.row.id)}
+          className="btn btn-outline-primary btn-sm dash-btn-tabla cl-ver"
+          onClick={() => abrirHistorial(params.row)}
         >
           <FaHistory /> Historial
         </button>
@@ -516,55 +674,69 @@ function DashboardVentas() {
         {/* FILTROS */}
         {/* ========================= */}
 
-        <div className="dash-filtros mb-4">
+        <div className="dash-filtros dv-filtros mb-4">
           <div className="row g-3 align-items-end">
 
             <div className="col-6 col-md-4 col-lg-3">
               <label className="dash-label">Mes</label>
-              <TextField
-                select
-                fullWidth
-                size="small"
-                value={mes}
-                onChange={(e) => setMes(Number(e.target.value))}
-              >
-                <MenuItem value="">Seleccione mes</MenuItem>
-                {NOMBRES_MESES.map((nombre, i) => (
-                  <MenuItem key={nombre} value={i + 1}>
-                    {nombre}
-                  </MenuItem>
-                ))}
-              </TextField>
+              <Select
+                className="dv-select"
+                classNamePrefix="rs"
+                options={OPCIONES_MESES}
+                value={OPCIONES_MESES.find((o) => o.value === mes) || null}
+                onChange={(o) => setMes(o ? o.value : 0)}
+                placeholder={<span className="dv-select-placeholder"><FaCalendarAlt /> Seleccione mes</span>}
+                formatOptionLabel={(o, { context }) =>
+                  context === "value" ? (
+                    <span className="dv-select-valor"><FaCalendarAlt /> {o.label}</span>
+                  ) : (
+                    o.label
+                  )
+                }
+                isClearable
+                isSearchable
+                noOptionsMessage={() => "Sin coincidencias"}
+                menuPortalTarget={document.body}
+                styles={PORTAL_SELECT}
+              />
             </div>
 
             <div className="col-6 col-md-4 col-lg-2">
               <label className="dash-label">Año</label>
-              <TextField
-                select
-                fullWidth
-                size="small"
-                value={año}
-                onChange={(e) => setAño(Number(e.target.value))}
-              >
-                {años.map((a) => (
-                  <MenuItem key={a} value={a}>
-                    {a}
-                  </MenuItem>
-                ))}
-              </TextField>
+              <Select
+                className="dv-select"
+                classNamePrefix="rs"
+                options={años.map((a) => ({ value: a, label: String(a) }))}
+                value={{ value: año, label: String(año) }}
+                onChange={(o) => setAño(o.value)}
+                isSearchable={false}
+                menuPortalTarget={document.body}
+                styles={PORTAL_SELECT}
+              />
             </div>
 
             <div className="col-12 col-md-4 col-lg-2">
               <button
                 type="button"
-                className="btn btn-primary w-100 dash-btn"
+                className={`dv-filtrar ${hayCambios ? "dv-filtrar-pendiente" : ""}`}
                 onClick={filtrar}
                 disabled={filtrando}
               >
-                <FaSearch />
-                Filtrar
+                <span className="dv-filtrar-icono">
+                  {filtrando ? <FaSyncAlt className="dash-girando" /> : <FaSearch />}
+                </span>
+                <span>{filtrando ? "Filtrando…" : "Filtrar"}</span>
+                {hayCambios && !filtrando && <span className="dv-filtrar-badge" title="Hay cambios sin aplicar" />}
               </button>
             </div>
+
+            {hayCambios && !filtrando && (
+              <div className="col-12 col-lg-auto">
+                <span className="dv-aviso-filtro">
+                  Presiona <strong>Filtrar</strong> para ver {nombreMes(mes)} {año}
+                </span>
+              </div>
+            )}
 
           </div>
         </div>
@@ -575,81 +747,87 @@ function DashboardVentas() {
           {/* KPIs */}
           {/* ========================= */}
 
-          <div className="row g-3 mb-4">
+          <div className="row g-3 mb-4 align-items-stretch">
 
-            {/* CLIENTES NUEVOS (destacado) */}
-            <div className="col-12 col-md-6 col-xl-3">
-              <div
-                className="dash-kpi dash-kpi-destacado dash-clicable h-100"
-                role="button"
-                tabIndex={0}
-                onClick={() => setModalClientes(true)}
-                onKeyDown={(e) => e.key === "Enter" && setModalClientes(true)}
-              >
-                <div className="dash-kpi-top">
-                  <span className="dash-kpi-label">Clientes nuevos</span>
-                  <span className="dash-kpi-icono"><FaUserPlus /></span>
-                </div>
-                <div className="dash-kpi-valor">
-                  {clientes.length.toLocaleString("es-MX")}
-                  <Delta valor={deltaClientes} />
-                </div>
-                <div className="dash-kpi-pie">
-                  {periodoTexto}{deltaClientes !== null && " · vs mes anterior"}
-                  <span className="dash-kpi-link">Ver detalle <FaChevronRight /></span>
-                </div>
+            {/* DEL PERIODO: tarjetas que abren el detalle */}
+            <div className="col-12 col-xl-7">
+              <div className="dv-kpi-grupo-titulo">
+                <span>{periodoTexto}</span>
+                <small>Toca una tarjeta para ver el detalle</small>
+              </div>
+
+              <div className="row g-3">
+                {[
+                  {
+                    clave: "clientes",
+                    etiqueta: "Clientes nuevos",
+                    icono: <FaUserPlus />,
+                    valor: clientes.length,
+                    delta: deltaClientes,
+                    abrir: () => setModalClientes(true),
+                  },
+                  {
+                    clave: "prospectos",
+                    etiqueta: "Prospectos registrados",
+                    icono: <FaUsers />,
+                    valor: prospectos.length,
+                    delta: deltaProspectos,
+                    abrir: () => setModalProspectos(true),
+                  },
+                ].map((k) => (
+                  <div className="col-12 col-md-6" key={k.clave}>
+                    <button
+                      type="button"
+                      className={`dv-kpi-accion dv-kpi-${k.clave}`}
+                      onClick={k.abrir}
+                    >
+                      <span className="dv-kpi-accion-cuerpo">
+                        <span className="dv-kpi-accion-top">
+                          <span className="dv-kpi-accion-label">{k.etiqueta}</span>
+                          <span className="dv-kpi-accion-icono">{k.icono}</span>
+                        </span>
+                        <span className="dv-kpi-accion-valor">
+                          {k.valor.toLocaleString("es-MX")}
+                          <Delta valor={k.delta} />
+                        </span>
+                        <span className="dv-kpi-accion-pie">
+                          {k.delta !== null ? "vs mes anterior" : periodoTexto}
+                        </span>
+                      </span>
+                      <span className="dv-kpi-accion-boton">
+                        Ver detalle <FaChevronRight />
+                      </span>
+                    </button>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* PROSPECTOS */}
-            <div className="col-12 col-md-6 col-xl-3">
-              <div
-                className="dash-kpi dash-clicable h-100"
-                role="button"
-                tabIndex={0}
-                onClick={() => setModalProspectos(true)}
-                onKeyDown={(e) => e.key === "Enter" && setModalProspectos(true)}
-              >
-                <div className="dash-kpi-top">
-                  <span className="dash-kpi-label">Prospectos registrados</span>
-                  <span className="dash-kpi-icono dash-tono-primary"><FaUsers /></span>
-                </div>
-                <div className="dash-kpi-valor">
-                  {prospectos.length.toLocaleString("es-MX")}
-                  <Delta valor={deltaProspectos} />
-                </div>
-                <div className="dash-kpi-pie">
-                  {periodoTexto}{deltaProspectos !== null && " · vs mes anterior"}
-                  <span className="dash-kpi-link dash-kpi-link-primario">Ver detalle <FaChevronRight /></span>
-                </div>
+            {/* ACUMULADO DEL AÑO: solo consulta */}
+            <div className="col-12 col-xl-5">
+              <div className="dv-kpi-grupo-titulo">
+                <span>Acumulado {anioAnual}</span>
+                <small>Resumen del año</small>
               </div>
-            </div>
 
-            {/* ACUMULADO ANUAL */}
-            <div className="col-6 col-xl-3">
-              <div className="dash-kpi h-100">
-                <div className="dash-kpi-top">
-                  <span className="dash-kpi-label">Clientes {anioAnual}</span>
-                  <span className="dash-kpi-icono dash-tono-success"><FaHandshake /></span>
+              <div className="dv-kpi-resumen">
+                <div className="dv-kpi-dato">
+                  <span className="dv-kpi-dato-icono dv-tono-verde"><FaHandshake /></span>
+                  <span className="dv-kpi-dato-texto">
+                    <span className="dv-kpi-dato-label">Clientes</span>
+                    <span className="dv-kpi-dato-valor">{totalClientesAnual.toLocaleString("es-MX")}</span>
+                    <span className="dv-kpi-dato-pie">registrados en el año</span>
+                  </span>
                 </div>
-                <div className="dash-kpi-valor">
-                  {totalClientesAnual.toLocaleString("es-MX")}
-                </div>
-                <div className="dash-kpi-pie">Registrados en el año</div>
-              </div>
-            </div>
 
-            {/* PROSPECTOS DEL AÑO */}
-            <div className="col-6 col-xl-3">
-              <div className="dash-kpi h-100">
-                <div className="dash-kpi-top">
-                  <span className="dash-kpi-label">Prospectos {anioAnual}</span>
-                  <span className="dash-kpi-icono dash-tono-primary"><FaUsers /></span>
+                <div className="dv-kpi-dato">
+                  <span className="dv-kpi-dato-icono dv-tono-azul"><FaUsers /></span>
+                  <span className="dv-kpi-dato-texto">
+                    <span className="dv-kpi-dato-label">Prospectos</span>
+                    <span className="dv-kpi-dato-valor">{totalProspectosAnual.toLocaleString("es-MX")}</span>
+                    <span className="dv-kpi-dato-pie">registrados en el año</span>
+                  </span>
                 </div>
-                <div className="dash-kpi-valor">
-                  {totalProspectosAnual.toLocaleString("es-MX")}
-                </div>
-                <div className="dash-kpi-pie">Registrados en el año</div>
               </div>
             </div>
 
@@ -748,7 +926,10 @@ function DashboardVentas() {
                         </span>
                         <div className="dash-indicador-cuerpo">
                           <div className="dash-indicador-fila">
-                            <span className="text-truncate" title={e.etiqueta}>{e.etiqueta}</span>
+                            <span className="dv-ejecutivo" title={e.etiqueta}>
+                              <span className="dv-ejecutivo-avatar">{inicialesDe(e.etiqueta)}</span>
+                              <span className="text-truncate">{e.etiqueta}</span>
+                            </span>
                             <strong>{e.valor}</strong>
                           </div>
                           <div className="dash-barra">
@@ -788,21 +969,25 @@ function DashboardVentas() {
 
             {!isMobile ? (
               <div className="dash-tabla" style={{ width: "100%", overflowX: "auto" }}>
-                <DataGrid
-                  rows={prospectos}
-                  columns={columnsProspectosDetalles}
-                  autoHeight
-                  rowHeight={52}
-                  pageSizeOptions={[5, 10, 25, 50]}
-                  disableRowSelectionOnClick
-                  initialState={{
-                    pagination: {
-                      paginationModel: { pageSize: 10 },
-                    },
-                  }}
-                  localeText={{ noRowsLabel: "Sin prospectos en el periodo" }}
-                  sx={estiloGrid}
-                />
+                <div style={{ minWidth: 900 }}>
+                  <DataGrid
+                    rows={prospectos}
+                    columns={columnsProspectosDetalles}
+                    autoHeight
+                    hideFooter
+                    rowHeight={62}
+                    pageSizeOptions={[10, 15, 25, 50, 100]}
+                    paginationModel={{ page: paginadoTabla.pagina - 1, pageSize: paginadoTabla.porPagina }}
+                    onPaginationModelChange={(m) => paginadoTabla.setPagina(m.page + 1)}
+                    disableRowSelectionOnClick
+                    initialState={{
+                      sorting: { sortModel: [{ field: "fechaRegistro", sort: "desc" }] },
+                    }}
+                    getRowClassName={(p) => `cl-fila dv-fila-${grupoEstatus(p.row.estatus)}`}
+                    localeText={{ noRowsLabel: "Sin prospectos en el periodo" }}
+                    sx={estiloGrid}
+                  />
+                </div>
               </div>
             ) : prospectos.length === 0 ? (
               <div className="dash-vacio">
@@ -812,25 +997,19 @@ function DashboardVentas() {
             ) : (
               /* CARDS PARA MÓVIL */
               <div className="row g-2">
-                {prospectos.map((prospecto) => (
+                {prospectos.slice(paginadoTabla.desde, paginadoTabla.hasta).map((prospecto) => (
                   <div className="col-12" key={prospecto.id}>
                     <div className="dash-item-movil">
                       <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
-                        <div style={{ minWidth: 0 }}>
-                          <div className="fw-bold text-break">{prospecto.nombre}</div>
-                          <small className="text-muted">#{prospecto.id}</small>
-                        </div>
-
-                        {prospecto.estatus && (
-                          <span className="dash-estatus">{prospecto.estatus}</span>
-                        )}
+                        <CeldaNombre nombre={prospecto.nombre} folio={`Folio #${prospecto.id}`} vacio="Sin nombre" />
+                        <EtiquetaEstatus texto={prospecto.estatus} />
                       </div>
 
                       <div className="row g-2 mb-2">
                         <div className="col-6">
                           <small className="text-muted d-block">Ejecutivo</small>
                           <small className="fw-medium">
-                            {prospecto.ejecutivo || "Sin asignar"}
+                            <CeldaEjecutivo nombre={prospecto.ejecutivo} />
                           </small>
                         </div>
 
@@ -838,14 +1017,14 @@ function DashboardVentas() {
                           <small className="text-muted d-block">
                             Fecha registro
                           </small>
-                          <small>{formatearFecha(prospecto.fechaRegistro)}</small>
+                          <CeldaFecha valor={prospecto.fechaRegistro} />
                         </div>
                       </div>
 
                       <button
                         type="button"
                         className="btn btn-outline-primary btn-sm w-100 dash-btn-tabla"
-                        onClick={() => abrirHistorial(prospecto.id)}
+                        onClick={() => abrirHistorial(prospecto)}
                       >
                         <FaHistory /> Historial prospección
                       </button>
@@ -854,6 +1033,8 @@ function DashboardVentas() {
                 ))}
               </div>
             )}
+
+            <PaginacionLista total={prospectos.length} paginado={paginadoTabla} />
           </div>
 
         </div>
@@ -861,53 +1042,64 @@ function DashboardVentas() {
 
       {/* MODAL CLIENTES */}
       {modalClientes && (
-        <div className="modal-overlay">
-          <div className="modal-box-prospectos modal-prospectos">
-            <div className="modal-header">
-              <h2>Nuevos clientes registrados</h2>
-            </div>
+        <ModalVentas
+          tono="verde"
+          icono={<FaUserPlus />}
+          titulo="Nuevos clientes registrados"
+          subtitulo={periodoTexto}
+          onCerrar={() => setModalClientes(false)}
+          resumen={
+            <>
+              <ChipResumen valor={clientes.length.toLocaleString("es-MX")} texto="clientes nuevos" />
+              {deltaClientes !== null && (
+                <span className="dv-chip">
+                  <Delta valor={deltaClientes} /> vs mes anterior
+                </span>
+              )}
+              <ChipResumen valor={totalClientesAnual.toLocaleString("es-MX")} texto={`en ${anioAnual}`} />
+            </>
+          }
+          pie={<PaginacionLista total={clientes.length} paginado={paginadoClientes} />}
+        >
 
-            {!isMobile ? (
-            <div className="form-grid-prospectos">
-              <DataGrid
-                rows={clientes}
-                columns={columnsClientes}
-                density="compact"
-                pageSizeOptions={[5, 10, 25, 50]}
-                disableRowSelectionOnClick
-                initialState={{
-                  pagination: {
-                    paginationModel: { pageSize: 10 },
-                  },
-                }}
-                sx={estiloGrid}
-              />
-            </div>
+            {clientes.length === 0 ? (
+              <div className="dash-vacio">
+                <FaInbox />
+                <span>Sin clientes nuevos en el periodo</span>
+              </div>
+            ) : !isMobile ? (
+              <div className="dv-modal-grid">
+                <DataGrid
+                  rows={clientes}
+                  columns={columnsClientes}
+                  autoHeight
+                  hideFooter
+                  rowHeight={58}
+                  pageSizeOptions={[10, 15, 25, 50, 100]}
+                  paginationModel={{ page: paginadoClientes.pagina - 1, pageSize: paginadoClientes.porPagina }}
+                  onPaginationModelChange={(m) => paginadoClientes.setPagina(m.page + 1)}
+                  disableRowSelectionOnClick
+                  initialState={{
+                    sorting: { sortModel: [{ field: "fecha", sort: "desc" }] },
+                  }}
+                  getRowClassName={() => "cl-fila"}
+                  sx={estiloGrid}
+                />
+              </div>
             ) : (
               /* CARDS PARA MÓVIL */
-              <div className="row g-3" style={{ maxHeight: "60vh", overflowY: "auto" }}>
-                {clientes.map((cliente) => (
-                  <div className="col-12" key={cliente.id}>
-                    <div className="card shadow-sm border-0 rounded-3">
-                      <div className="card-body">
-                        <h6 className="fw-bold mb-1 text-break">{cliente.razonSocial}</h6>
-                        <small className="text-muted">#{cliente.id}</small>
-
-                        <hr />
-
-                        <div className="row g-2">
-                          <div className="col-6">
-                            <small className="text-muted d-block">RFC</small>
-                            <small className="fw-medium text-break">{cliente.rfc}</small>
-                          </div>
-
-                          <div className="col-6">
-                            <small className="text-muted d-block">
-                              Fecha registro
-                            </small>
-                            <small>{formatearFecha(cliente.fecha)}</small>
-                          </div>
-                        </div>
+              <div className="d-flex flex-column gap-2">
+                {clientes.slice(paginadoClientes.desde, paginadoClientes.hasta).map((cliente) => (
+                  <div className="dash-item-movil" key={cliente.id}>
+                    <CeldaNombre nombre={cliente.razonSocial} folio={`Cliente #${cliente.id}`} vacio="Sin razón social" />
+                    <div className="row g-2 mt-1">
+                      <div className="col-6">
+                        <small className="text-muted d-block">RFC</small>
+                        <span className="cliente-rfc text-break">{cliente.rfc || "—"}</span>
+                      </div>
+                      <div className="col-6">
+                        <small className="text-muted d-block">Fecha registro</small>
+                        <CeldaFecha valor={cliente.fecha} />
                       </div>
                     </div>
                   </div>
@@ -915,83 +1107,76 @@ function DashboardVentas() {
               </div>
             )}
 
-            <div className="my-3">
-              <div className="row justify-content-end">
-                <div className="col-md-2 col-6">
-                  <button
-                    className="btn btn-secondary"
-                    onClick={async () => {
-                      setModalClientes(false);
-                    }}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        </ModalVentas>
       )}
 
       {/* MODAL PROSPECTOS */}
       {modalProspectos && (
-        <div className="modal-overlay">
-          <div className="modal-box-prospectos modal-prospectos">
-            <div className="modal-header">
-              <h2>Nuevos prospectos registrados</h2>
-            </div>
+        <ModalVentas
+          tono="azul"
+          icono={<FaUsers />}
+          titulo="Nuevos prospectos registrados"
+          subtitulo={periodoTexto}
+          onCerrar={() => setModalProspectos(false)}
+          resumen={
+            <>
+              <ChipResumen valor={prospectos.length.toLocaleString("es-MX")} texto="prospectos" />
+              {porEstatus.map((e, i) => (
+                <ChipResumen
+                  key={e.etiqueta}
+                  valor={e.valor}
+                  texto={e.etiqueta}
+                  color={PALETA[i % PALETA.length]}
+                />
+              ))}
+            </>
+          }
+          pie={<PaginacionLista total={prospectos.length} paginado={paginadoProspectos} />}
+        >
 
-            {!isMobile ? (
-            <div className="form-grid-prospectos">
-              <DataGrid
-                rows={prospectos}
-                columns={columnsProspectos}
-                density="compact"
-                pageSizeOptions={[5, 10, 25, 50]}
-                disableRowSelectionOnClick
-                initialState={{
-                  pagination: {
-                    paginationModel: { pageSize: 10 },
-                  },
-                }}
-                sx={estiloGrid}
-              />
-            </div>
+            {prospectos.length === 0 ? (
+              <div className="dash-vacio">
+                <FaInbox />
+                <span>Sin prospectos en el periodo</span>
+              </div>
+            ) : !isMobile ? (
+              <div className="dv-modal-grid">
+                <div style={{ minWidth: 800 }}>
+                  <DataGrid
+                    rows={prospectos}
+                    columns={columnsProspectos}
+                    autoHeight
+                    hideFooter
+                    rowHeight={58}
+                    pageSizeOptions={[10, 15, 25, 50, 100]}
+                    paginationModel={{ page: paginadoProspectos.pagina - 1, pageSize: paginadoProspectos.porPagina }}
+                    onPaginationModelChange={(m) => paginadoProspectos.setPagina(m.page + 1)}
+                    disableRowSelectionOnClick
+                    initialState={{
+                      sorting: { sortModel: [{ field: "fechaRegistro", sort: "desc" }] },
+                    }}
+                    getRowClassName={(p) => `cl-fila dv-fila-${grupoEstatus(p.row.estatus)}`}
+                    sx={estiloGrid}
+                  />
+                </div>
+              </div>
             ) : (
               /* CARDS PARA MÓVIL */
-              <div className="row g-3" style={{ maxHeight: "60vh", overflowY: "auto" }}>
-                {prospectos.map((prospecto) => (
-                  <div className="col-12" key={prospecto.id}>
-                    <div className="card shadow-sm border-0 rounded-3">
-                      <div className="card-body">
-                        <div className="d-flex justify-content-between align-items-start gap-2">
-                          <div style={{ minWidth: 0 }}>
-                            <h6 className="fw-bold mb-1 text-break">{prospecto.nombre}</h6>
-                            <small className="text-muted">#{prospecto.id}</small>
-                          </div>
-
-                          <span className="badge bg-primary">
-                            {prospecto.estatus}
-                          </span>
-                        </div>
-
-                        <hr />
-
-                        <div className="row g-2">
-                          <div className="col-6">
-                            <small className="text-muted d-block">Ejecutivo</small>
-                            <small className="fw-medium">
-                              {prospecto.ejecutivo || "Sin asignar"}
-                            </small>
-                          </div>
-
-                          <div className="col-6">
-                            <small className="text-muted d-block">
-                              Fecha registro
-                            </small>
-                            <small>{formatearFecha(prospecto.fechaRegistro)}</small>
-                          </div>
-                        </div>
+              <div className="d-flex flex-column gap-2">
+                {prospectos.slice(paginadoProspectos.desde, paginadoProspectos.hasta).map((prospecto) => (
+                  <div className="dash-item-movil" key={prospecto.id}>
+                    <div className="d-flex justify-content-between align-items-start gap-2">
+                      <CeldaNombre nombre={prospecto.nombre} folio={`Folio #${prospecto.id}`} vacio="Sin nombre" />
+                      <EtiquetaEstatus texto={prospecto.estatus} />
+                    </div>
+                    <div className="row g-2 mt-1">
+                      <div className="col-6">
+                        <small className="text-muted d-block">Ejecutivo</small>
+                        <small><CeldaEjecutivo nombre={prospecto.ejecutivo} /></small>
+                      </div>
+                      <div className="col-6">
+                        <small className="text-muted d-block">Fecha registro</small>
+                        <CeldaFecha valor={prospecto.fechaRegistro} />
                       </div>
                     </div>
                   </div>
@@ -999,142 +1184,84 @@ function DashboardVentas() {
               </div>
             )}
 
-            <div className="my-3">
-              <div className="row justify-content-end">
-                <div className="col-md-2 col-6">
-                  <button
-                    className="btn btn-secondary"
-                    onClick={async () => {
-                      setModalProspectos(false);
-                    }}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        </ModalVentas>
       )}
 
-      {/*MODAL PROSPECTOS HISTORIAL */}
+      {/* MODAL PROSPECTOS HISTORIAL */}
       {modalProspectosHistorial && (
-         <div className="modal-overlay">
-          <div className="modal-box-prospectos modal-prospectos">
-            <div className="modal-header">
-              <h2>Historial prospecto</h2>
-            </div>
-
-            <div style={{ maxHeight: "60vh", overflowY: "auto" }}>
+        <ModalVentas
+          tono="morado"
+          icono={<FaHistory />}
+          titulo="Historial del prospecto"
+          subtitulo={`${historialDe?.nombre || "Prospecto"}${historialDe ? ` · Folio #${historialDe.id}` : ""}`}
+          onCerrar={cerrarHistorial}
+          resumen={
+            historialDe && (
+              <>
+                <EtiquetaEstatus texto={historialDe.estatus} />
+                <span className="dv-chip"><CeldaEjecutivo nombre={historialDe.ejecutivo} /></span>
+                <ChipResumen valor={estatusHistorial.length} texto="cambio(s) de estatus" />
+              </>
+            )
+          }
+        >
+            <div>
               {estatusHistorial.length === 0 ? (
-                <div className="alert alert-light text-center m-0">
-                  Sin historial registrado
+                <div className="dash-vacio">
+                  <FaHistory />
+                  <span>Sin historial registrado</span>
                 </div>
               ) : (
-                <ul className="list-unstyled m-0 ps-3 border-start border-2 border-primary">
+                <ol className="sg-linea">
                   {[...estatusHistorial]
                     .sort(
                       (a, b) =>
                         new Date(a.fechaCambioEstatus) -
                         new Date(b.fechaCambioEstatus),
                     )
-                    .map((h) => (
-                      <li key={h.id} className="position-relative mb-3">
-                        <span
-                          className="position-absolute bg-primary rounded-circle"
-                          style={{
-                            width: 12,
-                            height: 12,
-                            left: -23,
-                            top: 16,
-                          }}
-                        ></span>
+                    .map((h, i) => (
+                      <li
+                        key={h.id}
+                        className={`sg-paso ${h.comentarios?.length > 0 ? "con-comentarios" : ""}`}
+                      >
+                        <span className="sg-punto">{i + 1}</span>
 
-                        <div className="card shadow-sm">
-                          <div className="card-body p-3">
-                            <div className="d-flex flex-column flex-md-row justify-content-between gap-1 mb-2">
-                              <div>
-                                <span className="badge bg-primary me-2">
-                                  {h.descripcionEstatus || "Sin estatus"}
-                                </span>
-                                {h.descripcionSubEstatus && (
-                                  <span className="badge bg-secondary">
-                                    {h.descripcionSubEstatus}
-                                  </span>
-                                )}
-                              </div>
-                              <small className="text-muted">
-                                {h.fechaCambioEstatus
-                                  ? new Date(
-                                      h.fechaCambioEstatus,
-                                    ).toLocaleString("es-MX", {
-                                      day: "2-digit",
-                                      month: "2-digit",
-                                      year: "numeric",
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                      hour12: false,
-                                    })
-                                  : "--"}
-                              </small>
-                            </div>
-
-                            {h.comentarios?.length > 0 ? (
-                              <div className="d-flex flex-column gap-2">
-                                {h.comentarios.map((c, i) => (
-                                  <div
-                                    key={c.id ?? i}
-                                    className="bg-body-tertiary rounded p-2 small"
-                                  >
-                                    <div className="text-break">
-                                      {c.comentario}
-                                    </div>
-                                    {c.fechaComentario && (
-                                      <div className="text-muted mt-1">
-                                        {new Date(
-                                          c.fechaComentario,
-                                        ).toLocaleString("es-MX", {
-                                          day: "2-digit",
-                                          month: "2-digit",
-                                          year: "numeric",
-                                          hour: "2-digit",
-                                          minute: "2-digit",
-                                          hour12: false,
-                                        })}
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <small className="text-muted fst-italic">
-                                Sin comentarios
-                              </small>
-                            )}
-                          </div>
+                        <div className="sg-paso-cabecera">
+                          <EtiquetaEstatus texto={h.descripcionEstatus || "Sin estatus"} />
+                          {h.descripcionSubEstatus && (
+                            <span className="sg-paso-sub">{h.descripcionSubEstatus}</span>
+                          )}
+                          <span className="sg-paso-fecha">
+                            {formatearFecha(h.fechaCambioEstatus)}
+                            {h.fechaCambioEstatus && ` · ${dayjs(h.fechaCambioEstatus).fromNow()}`}
+                          </span>
                         </div>
+
+                        {h.comentarios?.length > 0 ? (
+                          <ul className="sg-comentarios">
+                            {h.comentarios.map((c, j) => (
+                              <li key={c.id ?? j} className="sg-comentario">
+                                <FaComment className="sg-comentario-icono" />
+                                <div>
+                                  <div className="sg-comentario-texto">{c.comentario}</div>
+                                  {c.fechaComentario && (
+                                    <div className="sg-comentario-fecha">
+                                      {formatearFecha(c.fechaComentario)}
+                                    </div>
+                                  )}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <small className="text-muted fst-italic">Sin comentarios</small>
+                        )}
                       </li>
                     ))}
-                </ul>
+                </ol>
               )}
             </div>
-
-            <div className="my-3">
-              <div className="row justify-content-end">
-                <div className="col-md-2 col-6">
-                  <button
-                    className="btn btn-secondary"
-                    onClick={async () => {
-                      setModalProspectosHistorial(false);
-                    }}
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        </ModalVentas>
       )}
     </>
   );

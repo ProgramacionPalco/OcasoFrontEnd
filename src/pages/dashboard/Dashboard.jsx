@@ -218,76 +218,102 @@ function Dashboard() {
       {/* KPIs DE CARTERA */}
       {/* ========================= */}
 
-      <div className="row g-3 mb-4">
+      <div className="row g-3 mb-4 align-items-stretch">
 
-        <div className="col-12 col-md-6 col-xl-3">
-          <div
-            className={`dash-kpi dash-kpi-destacado dash-kpi-azul h-100 ${permisoClientes.puedeVer ? "dash-clicable" : ""}`}
-            {...irA("/clientes", permisoClientes.puedeVer)}
-          >
-            <div className="dash-kpi-top">
-              <span className="dash-kpi-label">Total de clientes</span>
-              <span className="dash-kpi-icono"><FaUsers /></span>
+        {/* Tarjeta que abre la lista de clientes (solo con permiso) */}
+        {permisoClientes.puedeVer && (
+          <div className="col-12 col-xl-4">
+            <div className="dv-kpi-grupo-titulo">
+              <span>Cartera</span>
+              <small>Toca la tarjeta para ver los clientes</small>
             </div>
-            <div className="dash-kpi-valor">{formatoNumero(total)}</div>
-            <div className="dash-kpi-pie">
-              Cartera registrada
-              {permisoClientes.puedeVer && (
-                <span className="dash-kpi-link">Ver clientes <FaChevronRight /></span>
-              )}
-            </div>
+
+            <button
+              type="button"
+              className="dv-kpi-accion dv-kpi-azul dv-kpi-alto"
+              onClick={() => navigate("/clientes")}
+            >
+              <span className="dv-kpi-accion-cuerpo">
+                <span className="dv-kpi-accion-top">
+                  <span className="dv-kpi-accion-label">Total de clientes</span>
+                  <span className="dv-kpi-accion-icono"><FaUsers /></span>
+                </span>
+                <span className="dv-kpi-accion-valor">{formatoNumero(total)}</span>
+                <span className="dv-kpi-accion-pie">Cartera registrada</span>
+              </span>
+              <span className="dv-kpi-accion-boton">
+                Ver clientes <FaChevronRight />
+              </span>
+            </button>
           </div>
-        </div>
+        )}
 
-        <div className="col-12 col-md-6 col-xl-3">
-          <div className="dash-kpi h-100">
-            <div className="dash-kpi-top">
-              <span className="dash-kpi-label">Clientes activos</span>
-              <span className="dash-kpi-icono dash-tono-success"><FaUserCheck /></span>
-            </div>
-            <div className="dash-kpi-valor">
-              {formatoNumero(data.activos)}
-              <span className="dash-delta dash-delta-sube">{pctActivos}%</span>
-            </div>
-            <div className="dash-barra">
-              <div className="dash-barra-relleno dash-bg-success" style={{ width: `${pctActivos}%` }} />
-            </div>
-            <div className="dash-kpi-pie">Con alta completa</div>
+        {/* Resumen: solo consulta */}
+        <div className={permisoClientes.puedeVer ? "col-12 col-xl-8" : "col-12"}>
+          <div className="dv-kpi-grupo-titulo">
+            <span>Resumen de la cartera</span>
+            <small>Indicadores generales</small>
           </div>
-        </div>
 
-        <div className="col-6 col-xl-3">
-          <div className="dash-kpi h-100">
-            <div className="dash-kpi-top">
-              <span className="dash-kpi-label">Borradores</span>
-              <span className="dash-kpi-icono dash-tono-warning"><FaUserEdit /></span>
-            </div>
-            <div className="dash-kpi-valor">
-              {formatoNumero(data.borradores)}
-              <small>{pctBorradores}%</small>
-            </div>
-            <div className="dash-barra">
-              <div className="dash-barra-relleno dash-bg-warning" style={{ width: `${pctBorradores}%` }} />
-            </div>
-            <div className="dash-kpi-pie">Alta pendiente de completar</div>
-          </div>
-        </div>
+          <div className="dv-kpi-resumen">
 
-        <div className="col-6 col-xl-3">
-          <div className="dash-kpi h-100">
-            <div className="dash-kpi-top">
-              <span className="dash-kpi-label">Vigencia documental</span>
-              <span className="dash-kpi-icono dash-tono-primary"><FaShieldAlt /></span>
+            {!permisoClientes.puedeVer && (
+              <div className="dv-kpi-dato">
+                <span className="dv-kpi-dato-icono dv-tono-azul"><FaUsers /></span>
+                <span className="dv-kpi-dato-texto">
+                  <span className="dv-kpi-dato-label">Total de clientes</span>
+                  <span className="dv-kpi-dato-valor">{formatoNumero(total)}</span>
+                  <span className="dv-kpi-dato-pie">Cartera registrada</span>
+                </span>
+              </div>
+            )}
+
+            <div className="dv-kpi-dato">
+              <span className="dv-kpi-dato-icono dv-tono-verde"><FaUserCheck /></span>
+              <span className="dv-kpi-dato-texto">
+                <span className="dv-kpi-dato-label">Clientes activos</span>
+                <span className="dv-kpi-dato-valor">
+                  {formatoNumero(data.activos)}
+                  <span className="dv-kpi-dato-pct">{pctActivos}%</span>
+                </span>
+                <span className="dv-kpi-dato-barra">
+                  <span className="dash-bg-success" style={{ width: `${pctActivos}%` }} />
+                </span>
+                <span className="dv-kpi-dato-pie">Con alta completa</span>
+              </span>
             </div>
-            <div className="dash-kpi-valor">
-              {alertas ? <>{pctVigencia}<small>%</small></> : "—"}
+
+            <div className="dv-kpi-dato">
+              <span className="dv-kpi-dato-icono dv-tono-ambar"><FaUserEdit /></span>
+              <span className="dv-kpi-dato-texto">
+                <span className="dv-kpi-dato-label">Borradores</span>
+                <span className="dv-kpi-dato-valor">
+                  {formatoNumero(data.borradores)}
+                  <span className="dv-kpi-dato-pct">{pctBorradores}%</span>
+                </span>
+                <span className="dv-kpi-dato-barra">
+                  <span className="dash-bg-warning" style={{ width: `${pctBorradores}%` }} />
+                </span>
+                <span className="dv-kpi-dato-pie">Alta pendiente de completar</span>
+              </span>
             </div>
-            <div className="dash-barra">
-              <div className="dash-barra-relleno dash-bg-primary" style={{ width: `${pctVigencia}%` }} />
+
+            <div className="dv-kpi-dato">
+              <span className="dv-kpi-dato-icono dv-tono-azul"><FaShieldAlt /></span>
+              <span className="dv-kpi-dato-texto">
+                <span className="dv-kpi-dato-label">Vigencia documental</span>
+                <span className="dv-kpi-dato-valor">
+                  {alertas ? <>{pctVigencia}<small>%</small></> : "—"}
+                </span>
+                <span className="dv-kpi-dato-barra">
+                  <span className="dash-bg-primary" style={{ width: `${pctVigencia}%` }} />
+                </span>
+                <span className="dv-kpi-dato-pie">
+                  {alertas ? `${formatoNumero(alertas.vigentes)} de ${formatoNumero(totalDocs)} documentos` : "Sin información"}
+                </span>
+              </span>
             </div>
-            <div className="dash-kpi-pie">
-              {alertas ? `${formatoNumero(alertas.vigentes)} de ${formatoNumero(totalDocs)} documentos` : "Sin información"}
-            </div>
+
           </div>
         </div>
 

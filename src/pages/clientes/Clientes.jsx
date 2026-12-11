@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 
 import { DataGrid } from "@mui/x-data-grid";
+import Paginacion from "../../components/Paginacion";
 import { useMediaQuery } from "@mui/material";
 import {
   FaUsers,
@@ -11,11 +12,11 @@ import {
   FaUserSlash,
   FaPlus,
   FaSearch,
+  FaChevronRight,
+  FaTimes,
   FaEye,
-  FaChevronRight
+  FaCopy,
 } from "react-icons/fa";
-
-const TARJETAS_POR_PAGINA = 20;
 
 // Estatus del cliente (misma regla que el filtro)
 const estatusDe = (c) => {
@@ -24,11 +25,18 @@ const estatusDe = (c) => {
   return { texto: "Borrador", clase: "estatus-borrador" };
 };
 
+// Color del avatar según la inicial: ayuda a distinguir filas de un vistazo
+const TONOS_AVATAR = ["azul", "verde", "morado", "naranja", "turquesa", "rosa"];
+const tonoAvatar = (texto) => {
+  const c = (texto || "?").trim().toUpperCase().charCodeAt(0) || 0;
+  return TONOS_AVATAR[c % TONOS_AVATAR.length];
+};
+
 function PastillaEstatus({ cliente }) {
   const e = estatusDe(cliente);
   return (
     <span
-      className={`estatus-pastilla ${e.clase}`}
+      className={`estatus-pastilla estatus-etiqueta ${e.clase}`}
       title={cliente.servicioNegado ? cliente.motivoServicioNegado : undefined}
     >
       <span className="estatus-punto" />
@@ -40,7 +48,8 @@ function PastillaEstatus({ cliente }) {
 function Clientes() {
 
   const esMovil = useMediaQuery("(max-width:768px)");
-  const [visibles, setVisibles] = useState(TARJETAS_POR_PAGINA);
+  const [rfcCopiado, setRfcCopiado] = useState("");
+  const [paginado, setPaginado] = useState({ clave: "", page: 0, pageSize: 15 });
 
   const [clientes, setClientes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -136,6 +145,16 @@ function Clientes() {
     negado: clientes.filter(x => x.servicioNegado).length,
   };
 
+  const hayFiltros = Boolean(busqueda || estatusFiltro);
+
+  // Paginado: al cambiar la búsqueda o el estatus se vuelve a la primera página
+  const claveFiltros = `${busqueda}|${estatusFiltro}`;
+  const totalPaginas = Math.max(1, Math.ceil(clientesFiltrados.length / paginado.pageSize));
+  const paginaActual =
+    paginado.clave === claveFiltros ? Math.min(paginado.page, totalPaginas - 1) : 0;
+  const cambiarPaginado = (cambios) =>
+    setPaginado((prev) => ({ ...prev, page: paginaActual, ...cambios, clave: claveFiltros }));
+
   const FILTROS = [
     { valor: "", texto: "Todos", icono: <FaUsers />, tono: "primary" },
     { valor: "activo", texto: "Activos", icono: <FaUserCheck />, tono: "success" },
@@ -143,29 +162,40 @@ function Clientes() {
     { valor: "negado", texto: "Servicio negado", icono: <FaUserSlash />, tono: "danger" },
   ];
 
+  const verCliente = (id) => navigate(`/clientes/${id}`);
+
+  const copiarRfc = async (rfc) => {
+    try {
+      await navigator.clipboard.writeText(rfc);
+      setRfcCopiado(rfc);
+      setTimeout(() => setRfcCopiado((actual) => (actual === rfc ? "" : actual)), 1500);
+    } catch {
+      // Sin permiso de portapapeles: no hacer nada
+    }
+  };
+
   const columns = [
 
     {
-      field: "id",
-      headerName: "ID",
-      width: 90,
-      renderCell: (params) => (
-        <span className="cliente-id">#{params.value}</span>
-      ),
-    },
-
-    {
       field: "razonSocial",
-      headerName: "Razón Social",
+      headerName: "Cliente",
       flex: 2,
-      minWidth: 320,
+      minWidth: 340,
       renderCell: (params) => (
-        <div className="cliente-nombre">
-          <span className="cliente-avatar">
+        <button
+          type="button"
+          className="cliente-nombre prospecto-nombre-btn cl-nombre"
+          onClick={() => verCliente(params.row.id)}
+          title="Ver detalle del cliente"
+        >
+          <span className={`cliente-avatar cl-avatar-${tonoAvatar(params.value)}`}>
             {(params.value || "?").trim().charAt(0).toUpperCase()}
           </span>
-          <span className="text-truncate" title={params.value}>{params.value}</span>
-        </div>
+          <span className="cl-nombre-texto">
+            <span className="prospecto-nombre text-truncate">{params.value || "Sin razón social"}</span>
+            <span className="cl-nombre-id">Cliente #{params.row.id}</span>
+          </span>
+        </button>
       ),
     },
 
@@ -173,48 +203,57 @@ function Clientes() {
       field: "rfc",
       headerName: "RFC",
       flex: 1,
-      minWidth: 170,
-      renderCell: (params) => (
-        params.value ? <span className="cliente-rfc">{params.value}</span> : "—"
-      ),
-    },
-
-    {
-      field: "motivoServicioNegado",
-      headerName: "Motivo",
-      flex: 2,
-      minWidth: 230,
-      renderCell: (params) => {
-        if (!params.row.servicioNegado) {
-          return <span className="text-muted">—</span>;
-        }
-        return (
-          <span className="cliente-motivo" title={params.value}>
-            {params.value}
+      minWidth: 190,
+      renderCell: (params) =>
+        params.value ? (
+          <span className="cl-rfc">
+            <span className="cliente-rfc">{params.value}</span>
+            <button
+              type="button"
+              className="cl-copiar"
+              onClick={() => copiarRfc(params.value)}
+              title="Copiar RFC"
+              aria-label="Copiar RFC"
+            >
+              {rfcCopiado === params.value ? "✔" : <FaCopy />}
+            </button>
           </span>
-        );
-      },
+        ) : (
+          <span className="text-muted">Sin RFC</span>
+        ),
     },
 
     {
+      // El motivo solo aplica a servicio negado: va debajo del estatus en lugar de una columna casi vacía
       field: "estatus",
       headerName: "Estatus",
-      width: 170,
-      renderCell: (params) => <PastillaEstatus cliente={params.row} />,
+      flex: 1.4,
+      minWidth: 240,
+      valueGetter: (value, row) => estatusDe(row).texto,
+      renderCell: (params) => (
+        <div className="cl-estatus">
+          <PastillaEstatus cliente={params.row} />
+          {params.row.servicioNegado && params.row.motivoServicioNegado && (
+            <span className="cl-motivo" title={params.row.motivoServicioNegado}>
+              {params.row.motivoServicioNegado}
+            </span>
+          )}
+        </div>
+      ),
     },
 
     {
       field: "acciones",
       headerName: "",
-      width: 110,
+      width: 100,
       sortable: false,
       filterable: false,
       align: "right",
       renderCell: (params) => (
         <button
           type="button"
-          className="btn btn-sm btn-outline-primary dash-btn-tabla"
-          onClick={() => navigate(`/clientes/${params.row.id}`)}
+          className="btn btn-sm btn-outline-primary dash-btn-tabla cl-ver"
+          onClick={() => verCliente(params.row.id)}
         >
           <FaEye /> Ver
         </button>
@@ -259,55 +298,134 @@ function Clientes() {
     <div className="container-fluid dash">
 
       {/* ========================= */}
-      {/* ENCABEZADO */}
+      {/* ENCABEZADO COMPACTO */}
       {/* ========================= */}
 
-      <div className="dash-hero mb-4">
-
-        <div className="dash-hero-texto">
+      <div className="dash-hero tareas-hero mb-3">
+        <div className="tareas-hero-texto">
           <span className="dash-eyebrow">Altas</span>
-          <h2 className="dash-titulo">Clientes</h2>
-          <div className="dash-contexto">
-            <span><FaUsers /> {conteo[""].toLocaleString("es-MX")} clientes registrados</span>
+          <div className="tareas-hero-titulo">
+            <h2 className="dash-titulo">Clientes</h2>
+            <span className="tareas-hero-sub">Expedientes</span>
           </div>
         </div>
 
-        {permisoModulo("/clientes")?.puedeCrear && (
-          <button
-            type="button"
-            className="btn btn-light dash-btn-hero"
-            onClick={() => navigate("/clientes/nuevo")}
-          >
-            <FaPlus />
-            Nuevo cliente
-          </button>
-        )}
-
+        <div className="tareas-hero-acciones">
+          <span className="tareas-hero-total">
+            <FaUsers /> <strong>{conteo[""].toLocaleString("es-MX")}</strong> clientes registrados
+          </span>
+          {permisoModulo("/clientes")?.puedeCrear && (
+            <button
+              type="button"
+              className="btn btn-light dash-btn-hero"
+              onClick={() => navigate("/clientes/nuevo")}
+            >
+              <FaPlus />
+              Nuevo cliente
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ========================= */}
-      {/* FILTRO POR ESTATUS (KPIs) */}
+      {/* BÚSQUEDA */}
       {/* ========================= */}
 
-      <div className="row g-3 mb-4">
-        {FILTROS.map((f) => (
-          <div className="col-6 col-xl-3" key={f.valor || "todos"}>
+      <div className="tareas-busqueda mb-3">
+        <div className="tareas-busqueda-campos">
+          <label className="tareas-campo tareas-campo-texto">
+            <span className="tareas-campo-etiqueta">Buscar cliente</span>
+            <span className="tareas-campo-control">
+              <FaSearch className="tareas-campo-icono" />
+              <input
+                type="text"
+                placeholder="Razón social o RFC…"
+                value={busqueda}
+                onChange={(e) => {
+                  setBusqueda(e.target.value);
+                }}
+                onKeyDown={(e) => e.key === "Escape" && setBusqueda("")}
+                aria-label="Buscar cliente o RFC"
+                autoComplete="off"
+              />
+              {busqueda && (
+                <button
+                  type="button"
+                  className="tareas-campo-borrar"
+                  onClick={() => setBusqueda("")}
+                  aria-label="Borrar búsqueda"
+                  title="Borrar (Esc)"
+                >
+                  <FaTimes />
+                </button>
+              )}
+            </span>
+          </label>
+        </div>
+
+        <div className="tareas-busqueda-pie">
+          <span className="tareas-resultado">
+            <strong>{clientesFiltrados.length.toLocaleString("es-MX")}</strong>
+            {hayFiltros
+              ? ` de ${clientes.length.toLocaleString("es-MX")} clientes coinciden`
+              : " clientes en total"}
+          </span>
+
+          {hayFiltros && (
             <button
               type="button"
-              className={`filtro-kpi ${estatusFiltro === f.valor ? "activo" : ""}`}
-              onClick={() => setEstatusFiltro(f.valor)}
-              aria-pressed={estatusFiltro === f.valor}
+              className="tareas-limpiar"
+              onClick={() => {
+                setBusqueda("");
+                setEstatusFiltro("");
+              }}
             >
-              <span className={`dash-kpi-icono dash-tono-${f.tono}`}>{f.icono}</span>
-              <span className="filtro-kpi-texto">
-                <span className="filtro-kpi-label">{f.texto}</span>
-                <span className="filtro-kpi-valor">
-                  {conteo[f.valor].toLocaleString("es-MX")}
-                </span>
-              </span>
+              <FaTimes /> Limpiar filtros
             </button>
+          )}
+        </div>
+      </div>
+
+      {/* ========================= */}
+      {/* SELECTOR DE ESTATUS */}
+      {/* ========================= */}
+
+      <div className="tareas-flujo mb-4" role="group" aria-label="Filtrar por estatus">
+        <button
+          type="button"
+          className={`tareas-etapa tareas-etapa-todos ${estatusFiltro === "" ? "activo" : ""}`}
+          onClick={() => setEstatusFiltro("")}
+          aria-pressed={estatusFiltro === ""}
+        >
+          <span className="tareas-etapa-icono"><FaUsers /></span>
+          <span className="tareas-etapa-texto">
+            <span className="tareas-etapa-nombre">Todos</span>
+            <span className="tareas-etapa-valor">{conteo[""].toLocaleString("es-MX")}</span>
+          </span>
+        </button>
+
+        <div className="tareas-grupo tareas-grupo-proceso">
+          <span className="tareas-grupo-titulo">Estatus del cliente</span>
+          <div className="tareas-grupo-etapas">
+            {FILTROS.filter((f) => f.valor).map((f) => (
+              <button
+                key={f.valor}
+                type="button"
+                className={`tareas-etapa ${estatusFiltro === f.valor ? "activo" : ""}`}
+                onClick={() => {
+                  setEstatusFiltro(estatusFiltro === f.valor ? "" : f.valor);
+                }}
+                aria-pressed={estatusFiltro === f.valor}
+              >
+                <span className={`tareas-etapa-icono dash-tono-${f.tono}`}>{f.icono}</span>
+                <span className="tareas-etapa-texto">
+                  <span className="tareas-etapa-nombre">{f.texto}</span>
+                  <span className="tareas-etapa-valor">{conteo[f.valor].toLocaleString("es-MX")}</span>
+                </span>
+              </button>
+            ))}
           </div>
-        ))}
+        </div>
       </div>
 
       {/* ========================= */}
@@ -315,27 +433,6 @@ function Clientes() {
       {/* ========================= */}
 
       <div className="dash-panel p-0 overflow-hidden">
-
-        {/* Barra de búsqueda */}
-        <div className="listado-toolbar">
-
-          <div className="explorador-buscar listado-buscar">
-            <FaSearch />
-            <input
-              type="text"
-              placeholder="Buscar por razón social o RFC..."
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              aria-label="Buscar cliente o RFC"
-            />
-          </div>
-
-          <span className="listado-contador">
-            Mostrando <strong>{clientesFiltrados.length.toLocaleString("es-MX")}</strong> de{" "}
-            <strong>{clientes.length.toLocaleString("es-MX")}</strong>
-          </span>
-
-        </div>
 
         {esMovil ? (
 
@@ -355,7 +452,9 @@ function Clientes() {
               </div>
             )}
 
-            {clientesFiltrados.slice(0, visibles).map((c) => (
+            {clientesFiltrados
+              .slice(paginaActual * paginado.pageSize, (paginaActual + 1) * paginado.pageSize)
+              .map((c) => (
 
               <div
                 key={c.id}
@@ -397,17 +496,6 @@ function Clientes() {
 
             ))}
 
-            {clientesFiltrados.length > visibles && (
-              <div className="text-center mt-3">
-                <button
-                  type="button"
-                  className="btn btn-outline-primary dash-btn"
-                  onClick={() => setVisibles(v => v + TARJETAS_POR_PAGINA)}
-                >
-                  Ver más ({clientesFiltrados.length - visibles} restantes)
-                </button>
-              </div>
-            )}
 
           </div>
 
@@ -423,8 +511,7 @@ function Clientes() {
 
           <div
             style={{
-              height: 650,
-              minWidth: 1100,
+              minWidth: 900,
             }}
           >
 
@@ -432,14 +519,14 @@ function Clientes() {
               rows={clientesFiltrados}
               columns={columns}
               loading={loading}
-              rowHeight={58}
-              pageSizeOptions={[10, 25, 30, 50]}
+              rowHeight={62}
+              getRowClassName={(p) => `cl-fila cl-fila-${estatusDe(p.row).clase}`}
+              pageSizeOptions={[10, 15, 25, 50, 100]}
               disableRowSelectionOnClick
-              initialState={{
-                pagination: {
-                  paginationModel: { pageSize: 30 },
-                },
-              }}
+              autoHeight
+              hideFooter
+              paginationModel={{ page: paginaActual, pageSize: paginado.pageSize }}
+              onPaginationModelChange={(m) => cambiarPaginado(m)}
               checkboxSelection
               localeText={{ noRowsLabel: "No hay clientes para mostrar" }}
               sx={estiloGrid}
@@ -449,6 +536,16 @@ function Clientes() {
 
         </div>
 
+        )}
+
+        {!loading && clientesFiltrados.length > 0 && (
+          <Paginacion
+            total={clientesFiltrados.length}
+            pagina={paginaActual + 1}
+            porPagina={paginado.pageSize}
+            onPagina={(p) => cambiarPaginado({ page: p - 1 })}
+            onPorPagina={(n) => cambiarPaginado({ page: 0, pageSize: n })}
+          />
         )}
 
       </div>

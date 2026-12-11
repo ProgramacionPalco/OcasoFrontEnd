@@ -13,12 +13,17 @@ import {
   FaSyncAlt,
   FaTimes,
   FaSave,
+  FaCheckCircle,
+  FaBuilding,
+  FaUserClock,
 } from "react-icons/fa";
 
 import { DataGrid } from "@mui/x-data-grid";
 import { Button } from "@mui/material";
 
 import Swal from "sweetalert2";
+import ModalCambioEstatus from "./ModalCambioEstatus";
+import { estiloGridSeguimiento } from "./estiloGridSeguimiento";
 
 function IntermedioTab({
   prospecto: prospectoInicial,
@@ -458,901 +463,626 @@ function IntermedioTab({
     );
   }
 
+  const avisar = (resultado) =>
+    Swal.fire({
+      icon: "warning",
+      title: "Aviso",
+      html: `${resultado}`,
+      confirmButtonText: "Aceptar",
+      confirmButtonColor: "#830912",
+      allowOutsideClick: false,
+    });
+
+  const exito = (html) =>
+    Swal.fire({
+      icon: "success",
+      html,
+      confirmButtonText: "Aceptar",
+      confirmButtonColor: "#28a745",
+      allowOutsideClick: false,
+    });
+
+  const abrirModalEstatus = async () => {
+    await obtenerEstatus();
+
+    setFormEstatus({
+      ...formEstatus,
+      idEstatus: prospecto.idEstatus,
+      id: prospecto.id,
+    });
+
+    setFormComentarios({
+      ...formComentarios,
+      idProspecto: prospecto.id,
+      idEstatus: prospecto.idEstatus,
+    });
+
+    setModalEstatus(true);
+  };
+
+  const guardarContacto = async () => {
+    if (!(await validarContacto())) return;
+
+    const nuevo = agregarContacto();
+
+    const contactos = [...formContactosNuevos, nuevo].map((contacto) => ({
+      ...contacto,
+      idProspecto: prospecto.id,
+    }));
+
+    const resultado = await guardarContactos(contactos);
+
+    if (resultado == "Todos los contactos fueron registrados exitosamente") {
+      await exito(`${resultado}`);
+      await obtenerContactos();
+
+      setFormContactosNuevos([]); // limpia la lista
+      setNuevoContacto({
+        // limpia los inputs
+        contacto: "",
+        correo: "",
+        telefono: "",
+        extension: "",
+      });
+    } else {
+      await avisar(resultado);
+    }
+  };
+
+  const guardarComentario = async () => {
+    const resultado = await registrarComentario();
+
+    if (resultado !== "Comentario registrado exitosamente") {
+      await avisar(resultado);
+    } else {
+      setFormComentarios((prev) => ({
+        ...prev,
+        comentario: "",
+      }));
+      await exito(`${resultado}`);
+    }
+  };
+
+  const guardarEstatus = async () => {
+    const resultado = await actualizarEstatusProspectos();
+
+    if (resultado !== "Estatus del prospecto actualizado exitosamente") {
+      await avisar(resultado);
+    } else {
+      await exito(`${resultado}`);
+      setModalEstatus(false);
+    }
+  };
+
+  const abrirModalEjecutivo = () => {
+    setFormEjecutivoAltas({
+      ...formEjecutivoAltas,
+      id: prospecto.id,
+      idEjecutivoAltas: prospecto.idEjecutivoAltas ?? "",
+      idEstatus: 11,
+    });
+
+    setModalEjecutivos(true);
+  };
+
+  const guardarEjecutivo = async () => {
+    const resultado = await actualizarEjecutivo();
+
+    if (resultado !== "Ejecutivo y estatus del prospecto actualizados exitosamente") {
+      await avisar(resultado);
+    } else {
+      await registrarEstatusHistorial();
+
+      await exito(`Ejecutivo asignado al prospecto correctamente`);
+      setModalEjecutivos(false);
+    }
+  };
+
+  const ligarCliente = async () => {
+    setLigando(true);
+    const resultado = await ligarClienteProspecto();
+    let enviados = 0;
+
+    if (resultado === "Cliente registrado exitosamente") {
+      const clienteId = clienteALigar.value;
+
+      /* mismas funciones que al registrar cliente nuevo */
+      enviados = await enviarContactosACliente(clienteId);
+      const texto = `Se guardaron ${enviados} contacto's, desde prospección`;
+
+      await actualizarEstatusProspectoAltas();
+      await registrarEstatusHistorial(12);
+      await historialContactosProspecto(clienteId, texto);
+    }
+
+    setLigando(false);
+
+    if (resultado !== "Cliente registrado exitosamente") {
+      await avisar(resultado ?? "No se pudo ligar el cliente");
+    } else {
+      await ObtenerClientesPorProspecto();
+      setModalLigarCliente(false);
+      await exito(
+        `Cliente ligado al prospecto correctamente.<br>Se enviaron ${enviados} de ${formContactos.length} contacto(s) de prospección al cliente.`,
+      );
+      await onProspectoActualizado();
+    }
+  };
+
+  // Guía del proceso: qué está hecho y qué sigue
+  const pasosGuia = [
+    {
+      titulo: "Contactos",
+      detalle: formContactos.length
+        ? `${formContactos.length} ${formContactos.length === 1 ? "registrado" : "registrados"}`
+        : "Agrega al menos uno",
+      hecho: formContactos.length > 0,
+    },
+    {
+      titulo: "Ejecutivo de altas",
+      detalle: tieneEjecutivoAltas ? nombreEjecutivoAltas || "Asignado" : "Por asignar",
+      hecho: tieneEjecutivoAltas,
+    },
+    {
+      titulo: "Cliente",
+      detalle: clientes.length
+        ? `${clientes.length} ${clientes.length === 1 ? "ligado" : "ligados"}`
+        : "Ligar o registrar",
+      hecho: clientes.length > 0,
+    },
+  ];
+  const siguiente = pasosGuia.findIndex((p) => !p.hecho);
+
   return (
-    <div className="container-fluid py-4">
-      <div className="row">
-        <div className="col-12">
-          <div className="card shadow-sm">
-            <div className="card-body">
-              <div className="row">
-                <div className="col-12 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3">
-                  <h3 className="mb-0">Prospecto intermedio</h3>
+    <div className="dash-panel ps-panel">
+      {/* ===== ENCABEZADO DE LA PESTAÑA ===== */}
+      <div className="ps-panel-header">
+        <div className="d-flex align-items-center gap-3" style={{ minWidth: 0 }}>
+          <span className="ps-panel-icono ps-panel-icono-ambar">
+            <FaUserClock />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <h4 className="ps-panel-titulo">Intermedio</h4>
+            <p className="ps-panel-sub">Contactos, ejecutivo de altas y cliente</p>
+          </div>
+        </div>
 
-                  <button
-                    className="btn btn-success btn-sm d-inline-flex align-items-center gap-2 align-self-start align-self-sm-auto"
-                    onClick={async () => {
-                      await obtenerEstatus();
+        <div className="ps-panel-acciones">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm d-inline-flex align-items-center gap-2"
+            onClick={abrirModalEstatus}
+          >
+            <FaSyncAlt /> Actualizar estatus
+          </button>
+        </div>
+      </div>
 
-                      setFormEstatus({
-                        ...formEstatus,
-                        idEstatus: prospecto.idEstatus,
-                        id: prospecto.id,
-                      });
+      {/* ===== GUÍA DEL PROCESO ===== */}
+      <ol className="ps-guia">
+        {pasosGuia.map((p, i) => (
+          <li
+            key={p.titulo}
+            className={`ps-guia-paso ${p.hecho ? "hecho" : ""} ${i === siguiente ? "siguiente" : ""}`}
+          >
+            <span className="ps-guia-numero">{p.hecho ? <FaCheckCircle /> : i + 1}</span>
+            <span className="ps-guia-texto">
+              <strong>{p.titulo}</strong>
+              <small className="text-truncate">{p.detalle}</small>
+            </span>
+          </li>
+        ))}
+      </ol>
 
-                      setFormComentarios({
-                        ...formComentarios,
-                        idProspecto: prospecto.id,
-                        idEstatus: prospecto.idEstatus,
-                      });
+      {/* ===== 1. CONTACTOS ===== */}
+      <section className="ps-bloque">
+        <div className="ps-bloque-header">
+          <h6 className="ps-bloque-titulo">
+            <span className="ps-bloque-numero">1</span>
+            <FaAddressBook /> Contactos del prospecto
+            <span className="ps-bloque-cuenta">{formContactos.length}</span>
+          </h6>
+          <button
+            type="button"
+            className={`btn btn-sm d-inline-flex align-items-center gap-2 ${
+              seccionContacto ? "btn-outline-secondary" : "btn-outline-primary"
+            }`}
+            onClick={() => setSeccionContacto(!seccionContacto)}
+          >
+            {seccionContacto ? (
+              <>
+                <FaTimes /> Cerrar formulario
+              </>
+            ) : (
+              <>
+                <FaUserPlus /> Agregar contacto
+              </>
+            )}
+          </button>
+        </div>
 
-                      setModalEstatus(true);
-                    }}
-                  >
-                    <FaSyncAlt /> Actualizar estatus prospecto
-                  </button>
+        {seccionContacto && (
+          <div className="ps-form-inline">
+            <div className="form-grid-prospectos ps-form-grid">
+              <div className="form-group span-2-prospectos">
+                <label>Contacto</label>
+                <input
+                  autoComplete="off"
+                  value={nuevoContacto.contacto}
+                  onChange={(e) => setNuevoContacto({ ...nuevoContacto, contacto: e.target.value })}
+                />
+              </div>
+              <div className="form-group span-2-prospectos">
+                <label>Correo</label>
+                <input
+                  type="email"
+                  autoComplete="off"
+                  value={nuevoContacto.correo}
+                  onChange={(e) => setNuevoContacto({ ...nuevoContacto, correo: e.target.value })}
+                />
+              </div>
+              <div className="form-group span-2-prospectos">
+                <label>Teléfono</label>
+                <input
+                  autoComplete="off"
+                  value={nuevoContacto.telefono}
+                  onChange={(e) => setNuevoContacto({ ...nuevoContacto, telefono: e.target.value })}
+                />
+              </div>
+              <div className="form-group span-1-prospectos">
+                <label>Ext</label>
+                <input
+                  autoComplete="off"
+                  value={nuevoContacto.extension}
+                  onChange={(e) => setNuevoContacto({ ...nuevoContacto, extension: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="ps-form-inline-pie">
+              <small className="text-body-secondary">Obligatorio: nombre y correo o teléfono.</small>
+              <div className="d-flex gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
+                  onClick={() => setSeccionContacto(false)}
+                >
+                  <FaTimes /> Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-success btn-sm d-inline-flex align-items-center gap-2"
+                  onClick={guardarContacto}
+                >
+                  <FaSave /> Guardar contacto
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!isMobile ? (
+          <DataGrid
+            rows={formContactos}
+            columns={columnsContactos}
+            loading={loading}
+            autoHeight
+            pageSizeOptions={[5, 10, 25, 50]}
+            disableRowSelectionOnClick
+            initialState={{
+              pagination: {
+                paginationModel: { pageSize: 30 },
+              },
+            }}
+            localeText={{ noRowsLabel: "No hay contactos registrados" }}
+            sx={estiloGridSeguimiento}
+          />
+        ) : formContactos.length === 0 ? (
+          <div className="ps-vacio">No hay contactos registrados.</div>
+        ) : (
+          <div className="ps-tarjetas">
+            {formContactos.map((contacto, index) => (
+              <div className="ps-tarjeta" key={contacto.id ?? index}>
+                <strong className="d-block text-break">{contacto.contacto || "Sin nombre"}</strong>
+                <div className="ps-tarjeta-fila text-break">{contacto.correo || "Sin correo"}</div>
+                <div className="ps-tarjeta-fila">
+                  {contacto.telefono || "Sin teléfono"}
+                  {contacto.extension && <> · Ext. {contacto.extension}</>}
                 </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
-                {/* tarjeta contactos */}
-                <div className="col-12">
-                  <div
-                    className="card border-0 shadow-sm mb-3"
-                    style={{ borderLeft: "4px solid #0d6efd" }}
-                  >
-                    <div className="card-body d-flex flex-column flex-lg-row align-items-lg-center gap-3">
-                      <div
-                        className="d-flex align-items-center gap-3 flex-grow-1"
-                        style={{ minWidth: 0 }}
-                      >
-                        <div
-                          className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 bg-primary bg-opacity-10 text-primary"
-                          style={{ width: 52, height: 52 }}
-                        >
-                          <FaAddressBook size={22} />
-                        </div>
+      {/* ===== 2. EJECUTIVO DE ALTAS ===== */}
+      <section className="ps-bloque">
+        <div className="ps-bloque-header">
+          <h6 className="ps-bloque-titulo">
+            <span className="ps-bloque-numero">2</span>
+            <FaUserTie /> Ejecutivo de altas
+          </h6>
+        </div>
 
-                        <div style={{ minWidth: 0 }}>
-                          <small className="text-muted text-uppercase fw-semibold d-block">
-                            Contactos del prospecto
-                          </small>
-                          <h5 className="fw-bold mb-0">
-                            {formContactos.length}{" "}
-                            {formContactos.length === 1
-                              ? "contacto registrado"
-                              : "contactos registrados"}
-                          </h5>
-                        </div>
-                      </div>
+        <div className={`ps-ejecutivo ${tieneEjecutivoAltas ? "asignado" : ""}`}>
+          <span className="ps-ejecutivo-avatar">
+            {tieneEjecutivoAltas && inicialesEjecutivo ? inicialesEjecutivo : <FaUserTie />}
+          </span>
+          <div className="flex-grow-1" style={{ minWidth: 0 }}>
+            {tieneEjecutivoAltas ? (
+              <>
+                <strong className="d-block text-break">{nombreEjecutivoAltas || "Cargando..."}</strong>
+                <small className="text-body-secondary">Responsable de dar de alta al cliente</small>
+              </>
+            ) : (
+              <>
+                <strong className="d-block">Sin ejecutivo asignado</strong>
+                <small className="text-body-secondary">Asígnalo para poder ligar o registrar el cliente</small>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            className={`btn btn-sm d-inline-flex align-items-center gap-2 ${
+              tieneEjecutivoAltas ? "btn-outline-secondary" : "btn-primary"
+            }`}
+            onClick={abrirModalEjecutivo}
+          >
+            {tieneEjecutivoAltas ? (
+              <>
+                <FaExchangeAlt /> Cambiar ejecutivo
+              </>
+            ) : (
+              <>
+                <FaUserTie /> Asignar ejecutivo altas
+              </>
+            )}
+          </button>
+        </div>
+      </section>
 
-                      <div className="d-flex flex-wrap gap-2 justify-content-lg-end">
-                        <button
-                          className={`btn btn-sm d-inline-flex align-items-center gap-2 ${
-                            seccionContacto
-                              ? "btn-outline-secondary"
-                              : "btn-primary"
-                          }`}
-                          onClick={() => setSeccionContacto(!seccionContacto)}
-                        >
-                          {seccionContacto ? (
-                            <>
-                              <FaTimes /> Cerrar formulario
-                            </>
-                          ) : (
-                            <>
-                              <FaUserPlus /> Agregar contacto
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
+      {/* ===== 3. CLIENTE ===== */}
+      <section className="ps-bloque">
+        <div className="ps-bloque-header">
+          <h6 className="ps-bloque-titulo">
+            <span className="ps-bloque-numero">3</span>
+            <FaBuilding /> Clientes del prospecto
+            <span className="ps-bloque-cuenta">{clientes.length}</span>
+          </h6>
 
-                    {/* seccion de contactos */}
-                    {seccionContacto && (
-                      <div className="row px-3 pb-3 mx-0 border-top pt-3">
-                        <div className="col-md-6">
-                          <div className="form-group span-2-prospectos">
-                            <label>Contacto</label>
-                            <input
-                              autoComplete="off"
-                              value={nuevoContacto.contacto}
-                              onChange={(e) =>
-                                setNuevoContacto({
-                                  ...nuevoContacto,
-                                  contacto: e.target.value,
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                        <div className="col-md-6">
-                          <div className="form-group span-2-prospectos">
-                            <label>Correo</label>
-                            <input
-                              type="email"
-                              autoComplete="off"
-                              value={nuevoContacto.correo}
-                              onChange={(e) =>
-                                setNuevoContacto({
-                                  ...nuevoContacto,
-                                  correo: e.target.value,
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                        <div className="col-md-6">
-                          <div className="form-group span-2-prospectos">
-                            <label>telefono</label>
+          {tieneEjecutivoAltas && (
+            <div className="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2"
+                onClick={abrirModalLigarCliente}
+              >
+                <FaLink /> Ligar cliente existente
+              </button>
+              <button
+                type="button"
+                className="btn btn-success btn-sm d-inline-flex align-items-center gap-2"
+                onClick={() => navigate(`/clientes/nuevo/${prospecto.id}`)}
+              >
+                <FaUserPlus /> Registrar nuevo cliente
+              </button>
+            </div>
+          )}
+        </div>
 
-                            <input
-                              autoComplete="off"
-                              value={nuevoContacto.telefono}
-                              onChange={(e) =>
-                                setNuevoContacto({
-                                  ...nuevoContacto,
-                                  telefono: e.target.value,
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                        <div className="col-md-6">
-                          <div className="form-group span-2-prospectos">
-                            <label>Ext</label>
-
-                            <input
-                              autoComplete="off"
-                              value={nuevoContacto.extension}
-                              onChange={(e) =>
-                                setNuevoContacto({
-                                  ...nuevoContacto,
-                                  extension: e.target.value,
-                                })
-                              }
-                            />
-                          </div>
-                        </div>
-                        <div className="col-12 mt-3 d-flex flex-wrap gap-2 justify-content-end">
-                          <button
-                            className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
-                            onClick={() => setSeccionContacto(false)}
-                          >
-                            <FaTimes /> Cancelar
-                          </button>
-
-                          <button
-                            className="btn btn-success btn-sm d-inline-flex align-items-center gap-2"
-                            onClick={async () => {
-                              if (!(await validarContacto())) return;
-
-                              const nuevo = agregarContacto();
-
-                              const contactos = [
-                                ...formContactosNuevos,
-                                nuevo,
-                              ].map((contacto) => ({
-                                ...contacto,
-                                idProspecto: prospecto.id,
-                              }));
-
-                              const resultado =
-                                await guardarContactos(contactos);
-
-                              if (
-                                resultado ==
-                                "Todos los contactos fueron registrados exitosamente"
-                              ) {
-                                /* alert(resultado); */
-                                await Swal.fire({
-                                  icon: "success",
-                                  html: `${resultado}`,
-                                  confirmButtonText: "Aceptar",
-                                  confirmButtonColor: "#28a745",
-                                  allowOutsideClick: false,
-                                });
-                                await obtenerContactos();
-
-                                setFormContactosNuevos([]); // limpia la lista
-                                setNuevoContacto({
-                                  // limpia los inputs
-                                  contacto: "",
-                                  correo: "",
-                                  telefono: "",
-                                  extension: "",
-                                });
-                              } else {
-                                /* alert(resultado); */
-                                await Swal.fire({
-                                  icon: "warning",
-                                  title: "Aviso",
-                                  html: `${resultado}`,
-                                  confirmButtonText: "Aceptar",
-                                  confirmButtonColor: "#830912",
-                                  allowOutsideClick: false,
-                                });
-                              }
-                            }}
-                          >
-                            <FaSave /> Guardar contacto
-                          </button>
-                        </div>
-                      </div>
-                    )}
+        {!tieneEjecutivoAltas && clientes.length === 0 ? (
+          <div className="ps-vacio">
+            Primero asigna un ejecutivo de altas (paso 2) para ligar o registrar el cliente.
+          </div>
+        ) : !isMobile ? (
+          <div style={{ width: "100%", maxWidth: "100%", overflowX: "auto" }}>
+            <DataGrid
+              rows={clientes}
+              columns={columnsClientes}
+              autoHeight
+              pageSizeOptions={[5, 10, 25, 50]}
+              disableRowSelectionOnClick
+              initialState={{
+                pagination: {
+                  paginationModel: { pageSize: 30 },
+                },
+              }}
+              checkboxSelection
+              localeText={{ noRowsLabel: "No hay clientes ligados" }}
+              sx={estiloGridSeguimiento}
+            />
+          </div>
+        ) : clientes.length === 0 ? (
+          <div className="ps-vacio">No hay clientes registrados.</div>
+        ) : (
+          <div className="ps-tarjetas">
+            {clientes.map((cliente) => (
+              <div className="ps-tarjeta" key={cliente.id}>
+                <div className="d-flex justify-content-between align-items-start gap-2">
+                  <div style={{ minWidth: 0 }}>
+                    <strong className="d-block text-break">{cliente.razonSocial}</strong>
+                    <small className="text-body-secondary">
+                      ID: {cliente.id} · RFC: {cliente.rfc || "Sin RFC"}
+                    </small>
                   </div>
-                </div>
-
-                <div className="form-group full-prospectos">
-                  <h5 className="fw-bold mb-2">Contactos prospectos</h5>
-
-                  {!isMobile ? (
-                    <DataGrid
-                      rows={formContactos}
-                      columns={columnsContactos}
-                      loading={loading}
-                      pageSizeOptions={[5, 10, 25, 50]}
-                      disableRowSelectionOnClick
-                      initialState={{
-                        pagination: {
-                          paginationModel: { pageSize: 30 },
-                        },
-                      }}
-                      sx={{
-                        backgroundColor: "#fff",
-                        borderRadius: "10px",
-                        border: "1px solid #e5e7eb",
-
-                        "& .MuiDataGrid-columnHeaders": {
-                          backgroundColor: "#1f2937",
-                          color: "#fff",
-                          fontWeight: "bold",
-                        },
-
-                        "& .MuiDataGrid-columnHeaderTitle": {
-                          fontWeight: "bold",
-                          color: "#fff",
-                        },
-
-                        "& .MuiDataGrid-columnHeader": {
-                          backgroundColor: "#1f2937",
-                          color: "#fff",
-                        },
-
-                        "& .MuiDataGrid-cell": {
-                          borderColor: "#f1f5f9",
-                        },
-
-                        "& .MuiDataGrid-row:hover": {
-                          backgroundColor: "#f8fafc",
-                        },
-                      }}
-                    />
+                  {cliente.servicioNegado ? (
+                    <span className="badge bg-danger">Servicio negado</span>
+                  ) : cliente.estadoClienteId === 3 ? (
+                    <span className="badge bg-success">Activo</span>
                   ) : (
-                    <>
-                      {/* CARDS DE CONTACTOS PARA MÓVIL */}
-                      <div className="row g-3">
-                        {formContactos.length === 0 ? (
-                          <div className="text-center text-muted py-4">
-                            No hay contactos registrados.
-                          </div>
-                        ) : (
-                          formContactos.map((contacto, index) => (
-                            <div className="col-12" key={contacto.id ?? index}>
-                              <div className="card shadow-sm border-0 rounded-3">
-                                <div className="card-body">
-                                  <div className="d-flex align-items-center gap-2 mb-3">
-                                    <div className="bg-primary bg-opacity-10 text-primary rounded-circle p-3">
-                                      <FaAddressBook size={22} />
-                                    </div>
-
-                                    <div style={{ minWidth: 0 }}>
-                                      <h6 className="fw-bold mb-0 text-break">
-                                        {contacto.contacto || "Sin nombre"}
-                                      </h6>
-                                      <small className="text-muted">
-                                        Contacto registrado
-                                      </small>
-                                    </div>
-                                  </div>
-
-                                  <hr />
-
-                                  <div className="mb-3">
-                                    <small className="text-muted d-block">
-                                      Correo electrónico
-                                    </small>
-                                    <span className="text-break">
-                                      {contacto.correo || "Sin correo"}
-                                    </span>
-                                  </div>
-
-                                  <div className="row g-2">
-                                    <div className="col-8">
-                                      <small className="text-muted d-block">
-                                        Teléfono
-                                      </small>
-                                      <span>
-                                        {contacto.telefono || "Sin teléfono"}
-                                      </span>
-                                    </div>
-
-                                    <div className="col-4">
-                                      <small className="text-muted d-block">
-                                        Extensión
-                                      </small>
-                                      <span>{contacto.extension || "N/A"}</span>
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </>
+                    <span className="badge bg-warning text-dark">Borrador</span>
                   )}
                 </div>
 
-                {/* seccion para ejecutivos de altas */}
-                <div className="col-12 mt-5">
-                  <hr />
-                  <h4 className="mb-3">Clientes por prospecto</h4>
-
-                  {/* tarjeta ejecutivo de altas */}
-                  <div
-                    className={`card border-0 shadow-sm mb-3 ${
-                      tieneEjecutivoAltas ? "" : "bg-light"
-                    }`}
-                    style={{
-                      borderLeft: `4px solid ${
-                        tieneEjecutivoAltas ? "#198754" : "#adb5bd"
-                      }`,
-                    }}
-                  >
-                    <div className="card-body d-flex flex-column flex-lg-row align-items-lg-center gap-3">
-                      {/* datos del ejecutivo */}
-                      <div
-                        className="d-flex align-items-center gap-3 flex-grow-1"
-                        style={{ minWidth: 0 }}
-                      >
-                        <div
-                          className={`rounded-circle d-flex align-items-center justify-content-center fw-bold flex-shrink-0 ${
-                            tieneEjecutivoAltas
-                              ? "bg-success bg-opacity-10 text-success"
-                              : "bg-secondary bg-opacity-10 text-secondary"
-                          }`}
-                          style={{ width: 52, height: 52, fontSize: 18 }}
-                        >
-                          {tieneEjecutivoAltas && inicialesEjecutivo ? (
-                            inicialesEjecutivo
-                          ) : (
-                            <FaUserTie size={22} />
-                          )}
-                        </div>
-
-                        <div style={{ minWidth: 0 }}>
-                          <small className="text-muted text-uppercase fw-semibold d-block">
-                            Ejecutivo de altas
-                          </small>
-                          {tieneEjecutivoAltas ? (
-                            <h5 className="fw-bold mb-0 text-break">
-                              {nombreEjecutivoAltas || "Cargando..."}
-                            </h5>
-                          ) : (
-                            <h6 className="mb-0 text-muted fst-italic">
-                              Sin ejecutivo asignado
-                            </h6>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* acciones */}
-                      <div className="d-flex flex-wrap gap-2 justify-content-lg-end">
-                        <button
-                          className={`btn btn-sm d-inline-flex align-items-center gap-2 ${
-                            tieneEjecutivoAltas
-                              ? "btn-outline-secondary"
-                              : "btn-primary"
-                          }`}
-                          onClick={() => {
-                            setFormEjecutivoAltas({
-                              ...formEjecutivoAltas,
-                              id: prospecto.id,
-                              idEjecutivoAltas:
-                                prospecto.idEjecutivoAltas ?? "",
-                              idEstatus: 11,
-                            });
-
-                            setModalEjecutivos(true);
-                          }}
-                        >
-                          {tieneEjecutivoAltas ? (
-                            <>
-                              <FaExchangeAlt /> Cambiar ejecutivo
-                            </>
-                          ) : (
-                            <>
-                              <FaUserTie /> Asignar ejecutivo altas
-                            </>
-                          )}
-                        </button>
-
-                        {tieneEjecutivoAltas && (
-                          <>
-                            <button
-                              className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2"
-                              onClick={abrirModalLigarCliente}
-                            >
-                              <FaLink /> Ligar cliente existente
-                            </button>
-
-                            <button
-                              className="btn btn-success btn-sm d-inline-flex align-items-center gap-2"
-                              onClick={() =>
-                                navigate(`/clientes/nuevo/${prospecto.id}`)
-                              }
-                            >
-                              <FaUserPlus /> Registrar nuevo cliente
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
+                {cliente.servicioNegado && (
+                  <div className="alert alert-danger py-2 small mt-2 mb-0">
+                    <strong>Motivo:</strong> {cliente.motivoServicioNegado || "Sin motivo registrado"}
                   </div>
-                  {!isMobile ? (
-                    <div
-                      style={{
-                        width: "100%",
-                        maxWidth: "100%",
-                        overflowX: "auto",
-                      }}
-                    >
-                      <DataGrid
-                        rows={clientes}
-                        columns={columnsClientes}
-                        pageSizeOptions={[5, 10, 25, 50]}
-                        disableRowSelectionOnClick
-                        initialState={{
-                          pagination: {
-                            paginationModel: { pageSize: 30 },
-                          },
-                        }}
-                        checkboxSelection
-                        sx={{
-                          backgroundColor: "#fff",
-                          borderRadius: "10px",
-                          border: "1px solid #e5e7eb",
+                )}
 
-                          "& .MuiDataGrid-columnHeaders": {
-                            backgroundColor: "#1f2937",
-                            color: "#fff",
-                            fontWeight: "bold",
-                          },
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm w-100 mt-2"
+                  onClick={() => navigate(`/clientes/${cliente.id}`)}
+                >
+                  Ver cliente
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
-                          "& .MuiDataGrid-columnHeaderTitle": {
-                            fontWeight: "bold",
-                            color: "#fff",
-                          },
+      {/* MODAL ESTATUS */}
+      {modalEstatus && (
+        <ModalCambioEstatus
+          titulo="Actualizar estatus intermedio"
+          nombreProspecto={prospecto.nombre}
+          etiquetaEstatus="Estatus intermedio"
+          placeholder="Seleccione estatus de prospecto"
+          estatus={estatus}
+          formEstatus={formEstatus}
+          setFormEstatus={setFormEstatus}
+          formComentarios={formComentarios}
+          setFormComentarios={setFormComentarios}
+          onGuardarComentario={guardarComentario}
+          onActualizar={guardarEstatus}
+          onCerrar={() => setModalEstatus(false)}
+        />
+      )}
 
-                          "& .MuiDataGrid-columnHeader": {
-                            backgroundColor: "#1f2937",
-                            color: "#fff",
-                          },
-
-                          "& .MuiDataGrid-cell": {
-                            borderColor: "#f1f5f9",
-                          },
-
-                          "& .MuiDataGrid-row:hover": {
-                            backgroundColor: "#f8fafc",
-                          },
-                        }}
-                      />
-                    </div>
-                  ) : (
-                    <>
-                      {/* CARDS MÓVILES */}
-                      <div className="row g-3">
-                        {clientes.length === 0 ? (
-                          <div className="col-12 text-center text-muted py-4">
-                            No hay clientes registrados.
-                          </div>
-                        ) : (
-                          clientes.map((cliente) => (
-                            <div className="col-12" key={cliente.id}>
-                              <div className="card shadow-sm border-0 rounded-3">
-                                <div className="card-body">
-                                  {/* ENCABEZADO */}
-                                  <div className="d-flex justify-content-between align-items-start gap-2 mb-3">
-                                    <div
-                                      className="flex-grow-1"
-                                      style={{ minWidth: 0 }}
-                                    >
-                                      <h6 className="fw-bold mb-1 text-break">
-                                        {cliente.razonSocial}
-                                      </h6>
-                                      <small className="text-muted">
-                                        ID: {cliente.id}
-                                      </small>
-                                    </div>
-
-                                    {cliente.servicioNegado ? (
-                                      <span className="badge bg-danger">
-                                        Servicio negado
-                                      </span>
-                                    ) : cliente.estadoClienteId === 3 ? (
-                                      <span className="badge bg-success">
-                                        Activo
-                                      </span>
-                                    ) : (
-                                      <span className="badge bg-warning text-dark">
-                                        Borrador
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  <hr />
-
-                                  {/* RFC */}
-                                  <div className="mb-3">
-                                    <small className="text-muted d-block">
-                                      RFC
-                                    </small>
-                                    <span className="fw-medium text-break">
-                                      {cliente.rfc || "Sin RFC"}
-                                    </span>
-                                  </div>
-
-                                  {/* MOTIVO SERVICIO NEGADO */}
-                                  {cliente.servicioNegado && (
-                                    <div className="alert alert-danger py-2 small">
-                                      <strong>Motivo:</strong>{" "}
-                                      {cliente.motivoServicioNegado ||
-                                        "Sin motivo registrado"}
-                                    </div>
-                                  )}
-
-                                  {/* ACCIONES */}
-                                  <button
-                                    type="button"
-                                    className="btn btn-outline-primary w-100"
-                                    onClick={() =>
-                                      navigate(`/clientes/${cliente.id}`)
-                                    }
-                                  >
-                                    Ver cliente
-                                  </button>
-                                </div>
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </>
-                  )}
+      {/* MODAL EJECUTIVOS */}
+      {modalEjecutivos && (
+        <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && setModalEjecutivos(false)}>
+          <div className="modal-box-prospectos modal-prospectos modal-estatus-prospecto">
+            <div className="me-header">
+              <div style={{ minWidth: 0 }}>
+                <h2 className="me-titulo">Asignar ejecutivo de altas</h2>
+                <div className="me-sub">
+                  <strong className="text-truncate">{prospecto.nombre}</strong>
                 </div>
+              </div>
+              <button type="button" className="me-cerrar" onClick={() => setModalEjecutivos(false)} aria-label="Cerrar">
+                <FaTimes />
+              </button>
+            </div>
 
-                {/* final de row */}
+            <div className="me-cuerpo">
+              <div className="me-paso">
+                <label className="me-etiqueta" htmlFor="me-ejecutivo-altas">
+                  Ejecutivo de altas
+                </label>
+                <select
+                  id="me-ejecutivo-altas"
+                  className="form-select"
+                  value={formEjecutivoAltas.idEjecutivoAltas}
+                  onChange={(e) =>
+                    setFormEjecutivoAltas({
+                      ...formEjecutivoAltas,
+                      idEjecutivoAltas: parseInt(e.target.value),
+                    })
+                  }
+                >
+                  <option value="">Seleccione ejecutivo altas</option>
+                  {ejecutivos.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.nombre} {r.apellidoPaterno ?? ""} {r.apellidoMaterno ?? ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="me-pie justify-content-end">
+              <div className="d-flex gap-2">
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setModalEjecutivos(false)}>
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!formEjecutivoAltas.idEjecutivoAltas}
+                  onClick={guardarEjecutivo}
+                >
+                  Asignar
+                </button>
               </div>
             </div>
           </div>
         </div>
+      )}
 
-        {/* MODAL ESTATUS */}
-        {modalEstatus && (
-          <div className="modal-overlay">
-            <div className="modal-box-prospectos modal-prospectos">
-              <div className="modal-header">
-                <h2>Actualizar estatus cotizacion</h2>
-              </div>
-
-              <div className="form-grid-prospectos">
-                <div className="form-group full-prospectos">
-                  <label>Estatus Intermedio</label>
-
-                  <select
-                    value={formEstatus.idEstatus}
-                    onChange={(e) => {
-                      setFormEstatus({
-                        ...formEstatus,
-                        idEstatus: Number(e.target.value),
-                      });
-
-                      setFormComentarios({
-                        ...formComentarios,
-                        idEstatus: Number(e.target.value),
-                      });
-                    }}
-                  >
-                    <option value="">Seleccione estatus de prospecto</option>
-
-                    {estatus.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.descripcionSubEstatus}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group span-3-prospectos">
-                  <label>Comentarios</label>
-
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    value={formComentarios.comentario || ""}
-                    onChange={(e) =>
-                      setFormComentarios((prev) => ({
-                        ...prev,
-                        comentario: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="form-group span-1-prospectos">
-                  <button
-                    className="btn btn-primary btn-sm mt-4"
-                    onClick={async () => {
-                      const resultado = await registrarComentario();
-
-                      if (resultado !== "Comentario registrado exitosamente") {
-                        /* alert(resultado); */
-                        await Swal.fire({
-                          icon: "warning",
-                          title: "Aviso",
-                          html: `${resultado}`,
-                          confirmButtonText: "Aceptar",
-                          confirmButtonColor: "#830912",
-                          allowOutsideClick: false,
-                        });
-                      } else {
-                        setFormComentarios((prev) => ({
-                          ...prev,
-                          comentario: "",
-                        }));
-                        /* alert(resultado); */
-                        await Swal.fire({
-                          icon: "success",
-                          html: `${resultado}`,
-                          confirmButtonText: "Aceptar",
-                          confirmButtonColor: "#28a745",
-                          allowOutsideClick: false,
-                        });
-                      }
-                    }}
-                  >
-                    enviar comentarios
-                  </button>
+      {/* MODAL LIGAR CLIENTE EXISTENTE */}
+      {modalLigarCliente && (
+        <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && !ligando && setModalLigarCliente(false)}>
+          <div className="modal-box-prospectos modal-prospectos modal-estatus-prospecto">
+            <div className="me-header">
+              <div style={{ minWidth: 0 }}>
+                <h2 className="me-titulo">Ligar cliente existente</h2>
+                <div className="me-sub">
+                  <strong className="text-truncate">{prospecto.nombre}</strong>
                 </div>
               </div>
+              <button
+                type="button"
+                className="me-cerrar"
+                onClick={() => setModalLigarCliente(false)}
+                disabled={ligando}
+                aria-label="Cerrar"
+              >
+                <FaTimes />
+              </button>
+            </div>
 
-              <div className="modal-footer-prospectos">
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={async () => {
-                    const resultado = await actualizarEstatusProspectos();
-
-                    if (
-                      resultado !==
-                      "Estatus del prospecto actualizado exitosamente"
-                    ) {
-                      /* alert(resultado); */
-                      await Swal.fire({
-                        icon: "warning",
-                        title: "Aviso",
-                        html: `${resultado}`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#830912",
-                        allowOutsideClick: false,
-                      });
-                    } else {
-                      /* alert(resultado); */
-                      await Swal.fire({
-                        icon: "success",
-                        html: `${resultado}`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#28a745",
-                        allowOutsideClick: false,
-                      });
-                      setModalEstatus(false);
-                    }
+            <div className="me-cuerpo">
+              <div className="me-paso">
+                <label className="me-etiqueta">Clientes registrados</label>
+                <Select
+                  components={makeAnimated()}
+                  classNamePrefix="rs"
+                  options={opcionesClientes}
+                  value={clienteALigar}
+                  onChange={setClienteALigar}
+                  isLoading={cargandoClientes}
+                  isClearable
+                  placeholder="Buscar por razón social o RFC..."
+                  noOptionsMessage={() =>
+                    cargandoClientes ? "Cargando clientes..." : "No hay clientes disponibles para ligar"
+                  }
+                  menuPortalTarget={document.body}
+                  styles={{
+                    menuPortal: (base) => ({ ...base, zIndex: 9999 }),
                   }}
-                >
-                  Actualizar estatus
-                </button>
+                />
+                <small className="text-body-secondary">
+                  Solo se muestran clientes que aún no están ligados a este prospecto. Los{" "}
+                  {formContactos.length} contacto(s) de prospección se copiarán al cliente.
+                </small>
+              </div>
+            </div>
 
+            <div className="me-pie justify-content-end">
+              <div className="d-flex gap-2">
                 <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={async () => {
-                    setModalEstatus(false);
-                  }}
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setModalLigarCliente(false)}
+                  disabled={ligando}
                 >
                   Cancelar
                 </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL EJECUTIVOS */}
-        {modalEjecutivos && (
-          <div className="modal-overlay">
-            <div className="modal-box-prospectos modal-prospectos">
-              <div className="modal-header">
-                <h2>Asignar ejecutivo de altas</h2>
-              </div>
-
-              <div className="form-grid-prospectos">
-                <div className="form-group full-prospectos">
-                  <label>Ejecutivos de ventas</label>
-
-                  <select
-                    value={formEjecutivoAltas.idEjecutivoAltas}
-                    onChange={(e) =>
-                      setFormEjecutivoAltas({
-                        ...formEjecutivoAltas,
-                        idEjecutivoAltas: parseInt(e.target.value),
-                      })
-                    }
-                  >
-                    <option value="">Seleccione ejecutivo altas</option>
-
-                    {ejecutivos.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.nombre} {r.apellidoPaterno ?? ""}{" "}
-                        {r.apellidoMaterno ?? ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="modal-footer-prospectos">
                 <button
-                  className="btn btn-primary btn-sm"
-                  onClick={async () => {
-                    const resultado = await actualizarEjecutivo();
-
-                    if (
-                      resultado !==
-                      "Ejecutivo y estatus del prospecto actualizados exitosamente"
-                    ) {
-                      /* alert(resultado); */
-                      await Swal.fire({
-                        icon: "warning",
-                        title: "Aviso",
-                        html: `${resultado}`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#830912",
-                        allowOutsideClick: false,
-                      });
-                    } else {
-                      await registrarEstatusHistorial();
-
-                      /* alert("Ejecutivo asignado al prospecto correctamente"); */
-                      await Swal.fire({
-                        icon: "success",
-                        html: `Ejecutivo asignado al prospecto correctamente`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#28a745",
-                        allowOutsideClick: false,
-                      });
-                      setModalEjecutivos(false);
-                    }
-                  }}
-                >
-                  Asignar
-                </button>
-
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={async () => {
-                    setModalEjecutivos(false);
-                  }}
-                >
-                  Cancelar
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* MODAL LIGAR CLIENTE EXISTENTE */}
-        {modalLigarCliente && (
-          <div className="modal-overlay">
-            <div className="modal-box-prospectos modal-prospectos">
-              <div className="modal-header">
-                <h2>Ligar cliente existente</h2>
-              </div>
-
-              <div className="form-grid-prospectos">
-                <div className="form-group full-prospectos">
-                  <label>Clientes registrados</label>
-
-                  <Select
-                    components={makeAnimated()}
-                    options={opcionesClientes}
-                    value={clienteALigar}
-                    onChange={setClienteALigar}
-                    isLoading={cargandoClientes}
-                    isClearable
-                    placeholder="Buscar por razón social o RFC..."
-                    noOptionsMessage={() =>
-                      cargandoClientes
-                        ? "Cargando clientes..."
-                        : "No hay clientes disponibles para ligar"
-                    }
-                    menuPortalTarget={document.body}
-                    styles={{
-                      menuPortal: (base) => ({ ...base, zIndex: 9999 }),
-                    }}
-                  />
-                  <small className="text-muted mt-1">
-                    Solo se muestran clientes que aún no están ligados a este
-                    prospecto.
-                  </small>
-                </div>
-              </div>
-
-              <div className="modal-footer-prospectos">
-                <button
-                  className="btn btn-primary btn-sm d-inline-flex align-items-center gap-2"
+                  type="button"
+                  className="btn btn-primary d-inline-flex align-items-center gap-2"
                   disabled={!clienteALigar || ligando}
-                  onClick={async () => {
-                    setLigando(true);
-                    const resultado = await ligarClienteProspecto();
-                    let enviados = 0;
-
-                    if (resultado === "Cliente registrado exitosamente") {
-                      const clienteId = clienteALigar.value;
-
-                      /* mismas funciones que al registrar cliente nuevo */
-                      enviados = await enviarContactosACliente(clienteId);
-                      const texto = `Se guardaron ${enviados} contacto's, desde prospección`;
-
-                      await actualizarEstatusProspectoAltas();
-                      await registrarEstatusHistorial(12);
-                      await historialContactosProspecto(clienteId, texto);
-                    }
-
-                    setLigando(false);
-
-                    if (resultado !== "Cliente registrado exitosamente") {
-                      await Swal.fire({
-                        icon: "warning",
-                        title: "Aviso",
-                        html: `${resultado ?? "No se pudo ligar el cliente"}`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#830912",
-                        allowOutsideClick: false,
-                      });
-                    } else {
-                      await ObtenerClientesPorProspecto();
-                      setModalLigarCliente(false);
-                      await Swal.fire({
-                        icon: "success",
-                        html: `Cliente ligado al prospecto correctamente.<br>Se enviaron ${enviados} de ${formContactos.length} contacto(s) de prospección al cliente.`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#28a745",
-                        allowOutsideClick: false,
-                      });
-                      await onProspectoActualizado();
-                    }
-                  }}
+                  onClick={ligarCliente}
                 >
                   <FaLink /> {ligando ? "Ligando..." : "Ligar cliente"}
                 </button>
-
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setModalLigarCliente(false)}
-                >
-                  Cancelar
-                </button>
               </div>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }

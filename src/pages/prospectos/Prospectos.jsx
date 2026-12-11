@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 
 import { DataGrid } from "@mui/x-data-grid";
+import Paginacion from "../../components/Paginacion";
 import {
   FaAddressBook,
   FaUsers,
@@ -19,7 +20,18 @@ import {
   FaCalendarCheck,
   FaChevronUp,
   FaSave,
+  FaChevronRight,
+  FaTimes,
+  FaComment,
+  FaCheckCircle,
+  FaUserClock,
 } from "react-icons/fa";
+import dayjs from "dayjs";
+import relativeTime from "dayjs/plugin/relativeTime";
+import "dayjs/locale/es";
+
+dayjs.extend(relativeTime);
+dayjs.locale("es");
 
 // Quita acentos y pasa a minúsculas para comparar
 const normalizar = (texto) =>
@@ -34,6 +46,16 @@ const coincide = (prospecto, filtro) => {
   const f = normalizar(filtro);
   if (!f) return true;
   return Object.values(prospecto).some((valor) => normalizar(valor).includes(f));
+};
+
+// Grupo del estatus (prospección, cotización, intermedio, altas) para color y filtros
+const grupoEstatus = (descripcion) => {
+  const n = normalizar(descripcion);
+  if (n.startsWith("prospec")) return "prospeccion";
+  if (n.startsWith("cotiz")) return "cotizacion";
+  if (n.startsWith("interm")) return "intermedio";
+  if (n.startsWith("alta")) return "altas";
+  return "";
 };
 
 const claseUrgencia = (nivel) => {
@@ -81,6 +103,7 @@ import makeAnimated from "react-select/animated";
 import Swal from "sweetalert2";
 
 import UbicacionSelects from "./components/UbicacionSelects";
+import AduanasSelect from "./components/AduanasSelect";
 
 const formProspectoInicial = {
   /* idServicio: "", */
@@ -92,8 +115,7 @@ const formProspectoInicial = {
   ext: "", */
   tipoContacto: "",
   fechaContacto: "",
-  /* idAduanas: "", */
-  aduanas: "",
+  idAduanas: [],
   rutasOperacion: "",
   volumenEstimadoMensual: "",
   mercanciasProductos: "",
@@ -123,7 +145,6 @@ function Prospectos() {
   /* catalogos */
   const [prospectos, setProspectos] = useState([]);
   const [servicios, setServicios] = useState([]);
-  const [aduanas, setAduanas] = useState([]);
   const [ejecutivos, setEjecutivos] = useState([]);
   const [tipoEmpresa, setTipoEmpresa] = useState([]);
   const [estatus, setEstatus] = useState([]);
@@ -140,6 +161,7 @@ function Prospectos() {
   const [busqueda, setBusqueda] = useState("");
   const [filtroEstatus, setFiltroEstatus] = useState("");
   const [filtroEjecutivo, setFiltroEjecutivo] = useState("");
+  const [paginado, setPaginado] = useState({ clave: "", page: 0, pageSize: 15 });
   const [btnCotizar, setBtnCotizar] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
@@ -262,19 +284,6 @@ function Prospectos() {
     }
   };
 
-  const obtenerAduanas = async () => {
-    try {
-      const res = await api.post("/ventas/obtenerAduanas");
-
-      setAduanas(res.data);
-    } catch (error) {
-      console.error("Error:", error.response?.data);
-      console.error("Status:", error.response?.status);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const obtenerEjecutivos = async () => {
     try {
       const res = await api.get("/catalogos/ejecutivosVentasProspectos");
@@ -320,9 +329,46 @@ function Prospectos() {
   const prospectosFiltrados = prospectos.filter(
     (p) =>
       coincide(p, busqueda) &&
-      coincide(p, filtroEstatus) &&
-      coincide(p, filtroEjecutivo),
+      (!filtroEstatus || grupoEstatus(p.descripcionEstatus) === filtroEstatus) &&
+      (!filtroEjecutivo || normalizar(p.nombreEjecutivo).replace(/s+/g, " ") === normalizar(filtroEjecutivo).replace(/s+/g, " ")),
   );
+
+  // Opciones del selector de ejecutivo: con cuántos prospectos tiene cada uno
+  const limpiarNombre = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
+  const opcionesEjecutivo = ejecutivos
+    .map((r) => {
+      const nombre = `${r.nombre} ${r.apellidoPaterno ?? ""} ${r.apellidoMaterno ?? ""}`;
+      const clave = normalizar(limpiarNombre(nombre));
+      return {
+        value: nombre,
+        label: limpiarNombre(nombre),
+        total: prospectos.filter((p) => normalizar(limpiarNombre(p.nombreEjecutivo)) === clave).length,
+      };
+    })
+    .sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, "es"));
+
+  const inicialesDe = (nombre) =>
+    limpiarNombre(nombre)
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0].toUpperCase())
+      .join("");
+
+  const hayFiltros = Boolean(busqueda || filtroEstatus || filtroEjecutivo);
+
+  // Paginado: al cambiar cualquier filtro se vuelve a la primera página
+  const claveFiltros = [busqueda, filtroEstatus, filtroEjecutivo].join("|");
+  const totalPaginas = Math.max(1, Math.ceil(prospectosFiltrados.length / paginado.pageSize));
+  const paginaActual =
+    paginado.clave === claveFiltros ? Math.min(paginado.page, totalPaginas - 1) : 0;
+  const cambiarPaginado = (cambios) =>
+    setPaginado((prev) => ({ ...prev, page: paginaActual, ...cambios, clave: claveFiltros }));
+  const limpiarFiltros = () => {
+    setBusqueda("");
+    setFiltroEstatus("");
+    setFiltroEjecutivo("");
+  };
 
   const actualizarEstatusProspectos = async () => {
     try {
@@ -424,17 +470,39 @@ function Prospectos() {
     setModalEstatus(true);
   };
 
-  const formatoFecha = (value) =>
-    value
-      ? new Date(value).toLocaleString("es-MX", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        })
-      : "";
+
+  const abrirSeguimiento = (id) => navigate(`/prospectos/prospectoSeguimiento/${id}`);
+
+  // Fecha corta y, debajo, hace cuánto
+  const celdaFecha = (valor) =>
+    valor ? (
+      <div className="prospecto-fecha-celda">
+        <span>{dayjs(valor).format("DD/MM/YYYY")}</span>
+        <small>{dayjs(valor).fromNow()}</small>
+      </div>
+    ) : (
+      <span className="text-muted">—</span>
+    );
+
+  // Pastilla de estatus: grupo con su color + subestatus; al pulsarla se cambia el estatus
+  const pastillaEstatus = (p) => (
+    <button
+      type="button"
+      className={`estatus-boton estatus-grupo-${grupoEstatus(p.descripcionEstatus) || "otro"}`}
+      title="Cambiar estatus"
+      onClick={(e) => {
+        e.stopPropagation();
+        abrirCambioEstatus(p);
+      }}
+    >
+      <span className="estatus-punto" />
+      <span className="estatus-boton-texto">
+        <strong>{p.descripcionEstatus}</strong>
+        {p.descripcionSubEstatus && <small>{p.descripcionSubEstatus}</small>}
+      </span>
+      <FaExchangeAlt className="estatus-boton-icono" />
+    </button>
+  );
 
   const columns = [
     {
@@ -443,24 +511,36 @@ function Prospectos() {
       flex: 1.6,
       minWidth: 240,
       renderCell: (params) => (
-        <div className="cliente-nombre">
+        <button
+          type="button"
+          className="cliente-nombre prospecto-nombre-btn"
+          onClick={() => abrirSeguimiento(params.row.id)}
+          title="Abrir seguimiento"
+        >
           <span className="cliente-avatar">
             {(params.value || "?").trim().charAt(0).toUpperCase()}
           </span>
-          <div style={{ minWidth: 0, lineHeight: 1.25 }}>
-            <div className="text-truncate" title={params.value}>{params.value}</div>
+          <span style={{ minWidth: 0, lineHeight: 1.25 }}>
+            <span className="d-block text-truncate prospecto-nombre">{params.value}</span>
             {params.row.tipoCompañia && (
-              <div className="prospecto-tipo text-truncate">{params.row.tipoCompañia}</div>
+              <span className="d-block prospecto-tipo text-truncate">{params.row.tipoCompañia}</span>
             )}
-          </div>
-        </div>
+          </span>
+        </button>
       ),
+    },
+    {
+      field: "descripcionEstatus",
+      headerName: "Estatus",
+      flex: 1.1,
+      minWidth: 190,
+      renderCell: (params) => pastillaEstatus(params.row),
     },
     {
       field: "nivelUrgencia",
       headerName: "Urgencia",
-      flex: 0.8,
-      minWidth: 120,
+      flex: 0.7,
+      minWidth: 110,
       renderCell: (params) =>
         params.value ? (
           <span className={`urgencia-pastilla urgencia-${claseUrgencia(params.value)}`}>
@@ -483,41 +563,35 @@ function Prospectos() {
         ),
     },
     {
-      field: "descripcionEstatus",
-      headerName: "Estatus",
-      flex: 1,
-      minWidth: 160,
-      renderCell: (params) => (
-        <button
-          type="button"
-          className="estatus-boton"
-          title="Cambiar estatus"
-          onClick={() => abrirCambioEstatus(params.row)}
-        >
-          <span className="estatus-punto" />
-          {params.value}
-          <FaExchangeAlt className="estatus-boton-icono" />
-        </button>
-      ),
-    },
-    {
       field: "fechaContacto",
       headerName: "Contacto",
-      flex: 1,
-      minWidth: 150,
-      valueFormatter: (value) => formatoFecha(value),
-      renderCell: (params) => (
-        <span className="prospecto-fecha">{formatoFecha(params.row.fechaContacto) || "—"}</span>
-      ),
+      flex: 0.8,
+      minWidth: 120,
+      renderCell: (params) => celdaFecha(params.row.fechaContacto),
     },
     {
       field: "fechaRegistro",
       headerName: "Registro",
-      flex: 1,
-      minWidth: 150,
-      valueFormatter: (value) => formatoFecha(value),
+      flex: 0.8,
+      minWidth: 120,
+      renderCell: (params) => celdaFecha(params.row.fechaRegistro),
+    },
+    {
+      field: "acciones",
+      headerName: "",
+      sortable: false,
+      filterable: false,
+      disableColumnMenu: true,
+      width: 110,
+      align: "right",
       renderCell: (params) => (
-        <span className="prospecto-fecha">{formatoFecha(params.row.fechaRegistro) || "—"}</span>
+        <button
+          type="button"
+          className="btn btn-sm btn-outline-primary prospecto-abrir"
+          onClick={() => abrirSeguimiento(params.row.id)}
+        >
+          Abrir <FaChevronRight />
+        </button>
       ),
     },
   ];
@@ -531,69 +605,173 @@ function Prospectos() {
 
   const FILTROS_ESTATUS = [
     { valor: "", texto: "Todos", icono: <FaUsers />, tono: "primary" },
-    { valor: "Prospeccion", texto: "Prospección", icono: <FaSearch />, tono: "info" },
-    { valor: "Cotizacion", texto: "Cotización", icono: <FaFileInvoiceDollar />, tono: "purple" },
-    { valor: "Intermedio", texto: "Intermedio", icono: <FaHourglassHalf />, tono: "warning" },
-    { valor: "Altas", texto: "Altas", icono: <FaUserCheck />, tono: "success" },
+    { valor: "prospeccion", texto: "Prospección", icono: <FaSearch />, tono: "info" },
+    { valor: "cotizacion", texto: "Cotización", icono: <FaFileInvoiceDollar />, tono: "purple" },
+    { valor: "intermedio", texto: "Intermedio", icono: <FaUserClock />, tono: "warning", etiqueta: "Por asignar" },
+    { valor: "altas", texto: "Altas", icono: <FaUserCheck />, tono: "success", etiqueta: "Concluido" },
   ];
 
   const conteoEstatus = (valor) =>
-    valor ? prospectos.filter((p) => coincide(p, valor)).length : prospectos.length;
+    valor ? prospectos.filter((p) => grupoEstatus(p.descripcionEstatus) === valor).length : prospectos.length;
 
   return (
     <div className="container-fluid dash">
       <div>
 
         {/* ========================= */}
-        {/* ENCABEZADO */}
+        {/* ENCABEZADO (compacto) */}
         {/* ========================= */}
 
-        <div className="dash-hero mb-4">
-          <div className="dash-hero-texto">
+        <div className="dash-hero tareas-hero mb-3">
+          <div className="tareas-hero-texto">
             <span className="dash-eyebrow">Ventas</span>
-            <h2 className="dash-titulo">Prospectos</h2>
-            <div className="dash-contexto">
-              <span><FaUsers /> {prospectos.length.toLocaleString("es-MX")} prospectos registrados</span>
+            <div className="tareas-hero-titulo">
+              <h2 className="dash-titulo">Tareas</h2>
             </div>
           </div>
 
-          <button
-            type="button"
-            className="btn btn-light dash-btn-hero"
-            onClick={async () => {
-              await obtenerServicios();
-              /* await obtenerAduanas(); */
-              await obtenerTipoEmpresa();
+          <div className="tareas-hero-acciones">
+            <span className="tareas-hero-total">
+              <FaUsers /> <strong>{prospectos.length.toLocaleString("es-MX")}</strong> prospectos registrados
+            </span>
+            <button
+              type="button"
+              className="btn btn-light dash-btn-hero"
+              onClick={async () => {
+                await obtenerServicios();
+                await obtenerTipoEmpresa();
 
-              setModalNuevoProspecto(true);
-            }}
-          >
-            <FaPlus />
-            Nuevo prospecto
-          </button>
+                setModalNuevoProspecto(true);
+              }}
+            >
+              <FaPlus />
+              Nueva tarea
+            </button>
+          </div>
         </div>
 
         {/* ========================= */}
-        {/* FILTRO POR ESTATUS */}
+        {/* BÚSQUEDA: prospecto + ejecutivo */}
         {/* ========================= */}
 
-        <div className="row g-3 mb-4">
-          {FILTROS_ESTATUS.map((f) => (
-            <div className={f.valor ? "col-6 col-md" : "col-12 col-md"} key={f.valor || "todos"}>
-              <button
-                type="button"
-                className={`filtro-kpi ${filtroEstatus === f.valor ? "activo" : ""}`}
-                onClick={() => setFiltroEstatus(f.valor)}
-                aria-pressed={filtroEstatus === f.valor}
-              >
-                <span className={`dash-kpi-icono dash-tono-${f.tono}`}>{f.icono}</span>
-                <span className="filtro-kpi-texto">
-                  <span className="filtro-kpi-label">{f.texto}</span>
-                  <span className="filtro-kpi-valor">
-                    {conteoEstatus(f.valor).toLocaleString("es-MX")}
+        <div className="tareas-busqueda mb-3">
+          <div className="tareas-busqueda-campos">
+            <label className="tareas-campo tareas-campo-texto">
+              <span className="tareas-campo-etiqueta">Buscar prospecto</span>
+              <span className="tareas-campo-control">
+                <FaSearch className="tareas-campo-icono" />
+                <input
+                  type="text"
+                  placeholder="Nombre, tipo de empresa, urgencia…"
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setBusqueda("")}
+                  aria-label="Buscar prospecto"
+                  autoComplete="off"
+                />
+                {busqueda && (
+                  <button
+                    type="button"
+                    className="tareas-campo-borrar"
+                    onClick={() => setBusqueda("")}
+                    aria-label="Borrar búsqueda"
+                    title="Borrar (Esc)"
+                  >
+                    <FaTimes />
+                  </button>
+                )}
+              </span>
+            </label>
+
+            <div className="tareas-campo tareas-campo-ejecutivo">
+              <span className="tareas-campo-etiqueta" id="etiqueta-ejecutivo">Ejecutivo de ventas</span>
+              <Select
+                className="tareas-select"
+                classNamePrefix="rs"
+                aria-labelledby="etiqueta-ejecutivo"
+                placeholder={<span className="tareas-select-placeholder"><FaUsers /> Todos los ejecutivos</span>}
+                isClearable
+                isSearchable
+                options={opcionesEjecutivo}
+                value={opcionesEjecutivo.find((o) => o.value === filtroEjecutivo) ?? null}
+                onChange={(opcion) => setFiltroEjecutivo(opcion?.value ?? "")}
+                formatOptionLabel={(o, { context }) => (
+                  <span className="tareas-opcion">
+                    <span className="tareas-opcion-avatar">{inicialesDe(o.label)}</span>
+                    <span className="tareas-opcion-nombre">{o.label}</span>
+                    {context === "menu" && (
+                      <span className={`tareas-opcion-total ${o.total ? "" : "vacio"}`}>{o.total}</span>
+                    )}
                   </span>
-                </span>
+                )}
+                noOptionsMessage={() => "Sin coincidencias"}
+                menuPortalTarget={document.body}
+                styles={{ menuPortal: (base) => ({ ...base, zIndex: 1060 }) }}
+              />
+            </div>
+          </div>
+
+          <div className="tareas-busqueda-pie">
+            <span className="tareas-resultado">
+              <strong>{prospectosFiltrados.length.toLocaleString("es-MX")}</strong>
+              {hayFiltros ? ` de ${prospectos.length.toLocaleString("es-MX")} prospectos coinciden` : " prospectos en total"}
+            </span>
+
+            {hayFiltros && (
+              <button type="button" className="tareas-limpiar" onClick={limpiarFiltros}>
+                <FaTimes /> Limpiar filtros
               </button>
+            )}
+          </div>
+        </div>
+
+        {/* ========================= */}
+        {/* SELECTOR DE ESTATUS: flujo del proceso */}
+        {/* ========================= */}
+
+        <div className="tareas-flujo mb-4" role="group" aria-label="Filtrar por estatus">
+          <button
+            type="button"
+            className={`tareas-etapa tareas-etapa-todos ${filtroEstatus === "" ? "activo" : ""}`}
+            onClick={() => setFiltroEstatus("")}
+            aria-pressed={filtroEstatus === ""}
+          >
+            <span className="tareas-etapa-icono"><FaUsers /></span>
+            <span className="tareas-etapa-texto">
+              <span className="tareas-etapa-nombre">Todos</span>
+              <span className="tareas-etapa-valor">{conteoEstatus("").toLocaleString("es-MX")}</span>
+            </span>
+          </button>
+
+          {[
+            { titulo: "En proceso", clase: "proceso", etapas: FILTROS_ESTATUS.filter((f) => ["prospeccion", "cotizacion"].includes(f.valor)) },
+            { titulo: "Concluidos", clase: "concluido", etapas: FILTROS_ESTATUS.filter((f) => ["intermedio", "altas"].includes(f.valor)) },
+          ].map((g) => (
+            <div key={g.clase} className={`tareas-grupo tareas-grupo-${g.clase}`}>
+              <span className="tareas-grupo-titulo">
+                {g.clase === "concluido" ? <FaCheckCircle /> : <FaHourglassHalf />} {g.titulo}
+              </span>
+              <div className="tareas-grupo-etapas">
+                {g.etapas.map((f, i) => (
+                  <Fragment key={f.valor}>
+                    {i > 0 && <FaChevronRight className="tareas-flecha" aria-hidden="true" />}
+                    <button
+                      type="button"
+                      className={`tareas-etapa tareas-etapa-${f.valor} ${filtroEstatus === f.valor ? "activo" : ""}`}
+                      onClick={() => setFiltroEstatus(filtroEstatus === f.valor ? "" : f.valor)}
+                      aria-pressed={filtroEstatus === f.valor}
+                      title={filtroEstatus === f.valor ? "Ver todos" : `Ver solo ${f.texto.toLowerCase()}`}
+                    >
+                      <span className={`tareas-etapa-icono dash-tono-${f.tono}`}>{f.icono}</span>
+                      <span className="tareas-etapa-texto">
+                        <span className="tareas-etapa-nombre">{f.texto}</span>
+                        <span className="tareas-etapa-valor">{conteoEstatus(f.valor).toLocaleString("es-MX")}</span>
+                      </span>
+                      {f.etiqueta && <span className={`tareas-etapa-etiqueta tareas-etiqueta-${f.valor}`}>{f.etiqueta}</span>}
+                    </button>
+                  </Fragment>
+                ))}
+              </div>
             </div>
           ))}
         </div>
@@ -604,50 +782,6 @@ function Prospectos() {
 
         <div className="dash-panel p-0 overflow-hidden mb-4">
 
-          <div className="listado-toolbar">
-
-            <div className="d-flex flex-wrap gap-2 flex-grow-1">
-              <div className="explorador-buscar listado-buscar">
-                <FaSearch />
-                <input
-                  type="text"
-                  placeholder="Buscar prospecto..."
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  aria-label="Buscar prospecto"
-                />
-              </div>
-
-              {/* Buscador de ejecutivo: escribir para filtrar y seleccionar */}
-              <Select
-                className="listado-combo"
-                classNamePrefix="rs"
-                aria-label="Buscar ejecutivo"
-                placeholder="Buscar ejecutivo..."
-                isClearable
-                isSearchable
-                options={ejecutivos.map((r) => {
-                  const nombre = `${r.nombre} ${r.apellidoPaterno ?? ""} ${r.apellidoMaterno ?? ""}`;
-                  return { value: nombre, label: nombre.replace(/\s+/g, " ").trim() };
-                })}
-                value={
-                  filtroEjecutivo
-                    ? { value: filtroEjecutivo, label: filtroEjecutivo.replace(/\s+/g, " ").trim() }
-                    : null
-                }
-                onChange={(opcion) => setFiltroEjecutivo(opcion?.value ?? "")}
-                noOptionsMessage={() => "Sin coincidencias"}
-                menuPortalTarget={document.body}
-                styles={{ menuPortal: (base) => ({ ...base, zIndex: 1060 }) }}
-              />
-            </div>
-
-            <span className="listado-contador">
-              Mostrando <strong>{prospectosFiltrados.length.toLocaleString("es-MX")}</strong> de{" "}
-              <strong>{prospectos.length.toLocaleString("es-MX")}</strong>
-            </span>
-
-          </div>
 
             {!isMobile ? (
               <>
@@ -671,12 +805,15 @@ function Prospectos() {
                       columns={columns}
                       loading={loading}
                       rowHeight={60}
-                      pageSizeOptions={[5, 10, 25, 50]}
+                      pageSizeOptions={[10, 15, 25, 50, 100]}
                       disableRowSelectionOnClick
                       autoHeight
+                      hideFooter
+                      paginationModel={{ page: paginaActual, pageSize: paginado.pageSize }}
+                      onPaginationModelChange={(m) => cambiarPaginado(m)}
                       initialState={{
-                        pagination: {
-                          paginationModel: { pageSize: 10 },
+                        sorting: {
+                          sortModel: [{ field: "fechaRegistro", sort: "desc" }],
                         },
                       }}
                       localeText={{ noRowsLabel: "No hay prospectos para mostrar" }}
@@ -703,7 +840,9 @@ function Prospectos() {
                   </div>
                 )}
 
-                {prospectosFiltrados.map((prospecto) => (
+                {prospectosFiltrados
+                  .slice(paginaActual * paginado.pageSize, (paginaActual + 1) * paginado.pageSize)
+                  .map((prospecto) => (
                   <div className="cliente-tarjeta" key={prospecto.id}>
 
                     <div className="d-flex align-items-start gap-3">
@@ -724,45 +863,45 @@ function Prospectos() {
                       </div>
                     </div>
 
+                    <div className="prospecto-tarjeta-pie">
+                      {pastillaEstatus(prospecto)}
+                    </div>
+
                     <div className="prospecto-tarjeta-datos">
                       <div>
                         <small>Ejecutivo</small>
                         <span>{prospecto.nombreEjecutivo || "Sin asignar"}</span>
                       </div>
                       <div>
-                        <small>Fecha contacto</small>
-                        <span>
-                          {prospecto.fechaContacto
-                            ? new Date(prospecto.fechaContacto).toLocaleString("es-MX")
-                            : "Sin fecha"}
-                        </span>
+                        <small>Contacto</small>
+                        <span>{prospecto.fechaContacto ? dayjs(prospecto.fechaContacto).format("DD/MM/YYYY") : "Sin fecha"}</span>
                       </div>
                       <div>
-                        <small>Fecha registro</small>
-                        <span>
-                          {prospecto.fechaRegistro
-                            ? new Date(prospecto.fechaRegistro).toLocaleString("es-MX")
-                            : "Sin fecha"}
-                        </span>
+                        <small>Registro</small>
+                        <span>{prospecto.fechaRegistro ? dayjs(prospecto.fechaRegistro).format("DD/MM/YYYY") : "Sin fecha"}</span>
                       </div>
                     </div>
 
-                    <div className="prospecto-tarjeta-pie">
-                      <small>Estatus</small>
-                      <button
-                        type="button"
-                        className="estatus-boton"
-                        title="Cambiar estatus"
-                        onClick={() => abrirCambioEstatus(prospecto)}
-                      >
-                        <span className="estatus-punto" />
-                        {prospecto.descripcionEstatus}
-                        <FaExchangeAlt className="estatus-boton-icono" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-primary w-100 mt-2"
+                      onClick={() => abrirSeguimiento(prospecto.id)}
+                    >
+                      Abrir seguimiento <FaChevronRight />
+                    </button>
                   </div>
                 ))}
               </div>
+            )}
+
+            {!loading && prospectosFiltrados.length > 0 && (
+              <Paginacion
+                total={prospectosFiltrados.length}
+                pagina={paginaActual + 1}
+                porPagina={paginado.pageSize}
+                onPagina={(p) => cambiarPaginado({ page: p - 1 })}
+                onPorPagina={(n) => cambiarPaginado({ page: 0, pageSize: n })}
+              />
             )}
         </div>
 
@@ -932,34 +1071,12 @@ function Prospectos() {
                   <div className="form-group span-2-prospectos">
                     <label>Aduanas</label>
 
-                    <input
-                      autoComplete="off"
-                      value={formProspecto.aduanas || ""}
-                      onChange={(e) =>
-                        setFormProspecto({
-                          ...formProspecto,
-                          aduanas: e.target.value,
-                        })
+                    <AduanasSelect
+                      value={formProspecto.idAduanas}
+                      onChange={(idAduanas) =>
+                        setFormProspecto((prev) => ({ ...prev, idAduanas }))
                       }
                     />
-
-                    {/*  <select
-                      value={formProspecto.idAduanas}
-                      onChange={(e) =>
-                        setFormProspecto({
-                          ...formProspecto,
-                          idAduanas: parseInt(e.target.value),
-                        })
-                      }
-                    >
-                      <option value="">Seleccione aduana</option>
-
-                      {aduanas.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.seccion} {r.nombre}
-                        </option>
-                      ))}
-                    </select> */}
                   </div>
 
                   <div className="form-group span-2-prospectos">
@@ -1379,18 +1496,43 @@ function Prospectos() {
         )}
 
         {/* MODAL ESTATUS */}
-        {modalEstatus && (
-          <div className="modal-overlay">
-            <div className="modal-box-prospectos modal-prospectos">
-              <div className="modal-header">
-                <h2>Cambiar estatus prospectos</h2>
+        {modalEstatus && (() => {
+          const actual = prospectos.find((p) => p.id === formEstatus.id);
+          const cerrarModalEstatus = async () => {
+            await obtenerProspectos();
+            setModalEstatus(false);
+          };
+          return (
+          <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && cerrarModalEstatus()}>
+            <div className="modal-box-prospectos modal-prospectos modal-estatus-prospecto">
+              <div className="me-header">
+                <div style={{ minWidth: 0 }}>
+                  <h2 className="me-titulo">Cambiar estatus</h2>
+                  {actual && (
+                    <div className="me-sub">
+                      <strong className="text-truncate">{actual.nombre}</strong>
+                      <span className={`me-actual estatus-grupo-${grupoEstatus(actual.descripcionEstatus) || "otro"}`}>
+                        <span className="estatus-punto" />
+                        Actual: {actual.descripcionEstatus}
+                        {actual.descripcionSubEstatus && ` · ${actual.descripcionSubEstatus}`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <button type="button" className="me-cerrar" onClick={cerrarModalEstatus} aria-label="Cerrar">
+                  <FaTimes />
+                </button>
               </div>
 
-              <div className="form-grid-prospectos">
-                <div className="form-group full-prospectos">
-                  <label>Estatus</label>
-
+              <div className="me-cuerpo">
+                {/* 1. NUEVO ESTATUS */}
+                <div className="me-paso">
+                  <label className="me-etiqueta" htmlFor="me-estatus">
+                    <span className="me-numero">1</span> Nuevo estatus
+                  </label>
                   <select
+                    id="me-estatus"
+                    className="form-select"
                     value={formEstatus.idEstatus}
                     onChange={(e) => {
                       const idEstatus = Number(e.target.value);
@@ -1406,7 +1548,7 @@ function Prospectos() {
                       });
                     }}
                   >
-                    <option value="">Seleccione estatus de prospeccion</option>
+                    <option value="">Seleccione estatus de prospección</option>
 
                     {estatus.map((r) => (
                       <option key={r.id} value={r.id}>
@@ -1416,87 +1558,33 @@ function Prospectos() {
                   </select>
                 </div>
 
-                <div className="form-group span-3-prospectos">
-                  <label>Comentarios</label>
-
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    value={formComentarios.comentario || ""}
-                    onChange={(e) =>
-                      setFormComentarios((prev) => ({
-                        ...prev,
-                        comentario: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="form-group span-1-prospectos">
-                  <button
-                    className="btn btn-primary btn-sm mt-4"
-                    onClick={async () => {
-                      const resultado = await registrarComentario();
-
-                      if (resultado !== "Comentario registrado exitosamente") {
-                        /* alert(resultado); */
-                        await Swal.fire({
-                          icon: "warning",
-                          title: "Aviso",
-                          html: `${resultado}`,
-                          confirmButtonText: "Aceptar",
-                          confirmButtonColor: "#830912",
-                          allowOutsideClick: false,
-                        });
-                      } else {
+                {/* 2. COMENTARIO (opcional) */}
+                <div className="me-paso">
+                  <label className="me-etiqueta" htmlFor="me-comentario">
+                    <span className="me-numero">2</span> Comentario <small>(opcional, se guarda en el estatus elegido)</small>
+                  </label>
+                  <div className="me-comentario">
+                    <textarea
+                      id="me-comentario"
+                      className="form-control"
+                      rows={2}
+                      placeholder="Escribe un comentario del seguimiento…"
+                      value={formComentarios.comentario || ""}
+                      onChange={(e) =>
                         setFormComentarios((prev) => ({
                           ...prev,
-                          comentario: "",
-                        }));
-                        /* alert(resultado); */
-                        await Swal.fire({
-                          icon: "success",
-                          html: `${resultado}`,
-                          confirmButtonText: "Aceptar",
-                          confirmButtonColor: "#28a745",
-                          allowOutsideClick: false,
-                        });
+                          comentario: e.target.value,
+                        }))
                       }
-                    }}
-                  >
-                    enviar comentarios
-                  </button>
-                </div>
-              </div>
-
-              <div className="my-3">
-                <div className="row justify-content-end">
-                  {/* Botón para cotizaciones */}
-                 {/*  {btnCotizar && ( */}
-                    <div className="col-md-5 mb-3">
-                      <button
-                        className="btn btn-success"
-                        onClick={() =>
-                          navigate(
-                            `/prospectos/prospectoSeguimiento/${formEstatus.id}`,
-                          )
-                        }
-                      >
-                        Cotizacion seguimiento prospecto
-                      </button>
-                    </div>
-                 {/*  )} */}
-                  <div className="col-md-3 col-6">
+                    />
                     <button
-                      className="btn btn-primary"
+                      type="button"
+                      className="btn btn-outline-primary"
+                      disabled={!formComentarios.comentario?.trim()}
                       onClick={async () => {
-                        const resultado = await actualizarEstatusProspectos();
+                        const resultado = await registrarComentario();
 
-                        if (
-                          resultado !==
-                          "Estatus del prospecto actualizado exitosamente"
-                        ) {
-                          /* alert(resultado); */
+                        if (resultado !== "Comentario registrado exitosamente") {
                           await Swal.fire({
                             icon: "warning",
                             title: "Aviso",
@@ -1506,7 +1594,10 @@ function Prospectos() {
                             allowOutsideClick: false,
                           });
                         } else {
-                          /* alert(resultado); */
+                          setFormComentarios((prev) => ({
+                            ...prev,
+                            comentario: "",
+                          }));
                           await Swal.fire({
                             icon: "success",
                             html: `${resultado}`,
@@ -1514,37 +1605,74 @@ function Prospectos() {
                             confirmButtonColor: "#28a745",
                             allowOutsideClick: false,
                           });
-
-                          if (formEstatus.idEstatus >= 4) {
-                            setBtnCotizar(true);
-                          } else {
-                            setBtnCotizar(false);
-                            setModalEstatus(false);
-                            await obtenerProspectos();
-                          }
                         }
                       }}
                     >
-                      Actualizar estatus
-                    </button>
-                  </div>
-
-                  <div className="col-md-2 col-6">
-                    <button
-                      className="btn btn-secondary"
-                      onClick={async () => {
-                        await obtenerProspectos();
-                        setModalEstatus(false);
-                      }}
-                    >
-                      Cancelar
+                      <FaComment /> Guardar comentario
                     </button>
                   </div>
                 </div>
               </div>
+
+              <div className="me-pie">
+                <button
+                  type="button"
+                  className="btn btn-link me-link"
+                  onClick={() => abrirSeguimiento(formEstatus.id)}
+                >
+                  Ir al seguimiento y cotización <FaChevronRight />
+                </button>
+
+                <div className="d-flex gap-2">
+                  <button type="button" className="btn btn-outline-secondary" onClick={cerrarModalEstatus}>
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!formEstatus.idEstatus}
+                    onClick={async () => {
+                      const resultado = await actualizarEstatusProspectos();
+
+                      if (
+                        resultado !==
+                        "Estatus del prospecto actualizado exitosamente"
+                      ) {
+                        await Swal.fire({
+                          icon: "warning",
+                          title: "Aviso",
+                          html: `${resultado}`,
+                          confirmButtonText: "Aceptar",
+                          confirmButtonColor: "#830912",
+                          allowOutsideClick: false,
+                        });
+                      } else {
+                        await Swal.fire({
+                          icon: "success",
+                          html: `${resultado}`,
+                          confirmButtonText: "Aceptar",
+                          confirmButtonColor: "#28a745",
+                          allowOutsideClick: false,
+                        });
+
+                        if (formEstatus.idEstatus >= 4) {
+                          setBtnCotizar(true);
+                        } else {
+                          setBtnCotizar(false);
+                          setModalEstatus(false);
+                          await obtenerProspectos();
+                        }
+                      }
+                    }}
+                  >
+                    Actualizar estatus
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );
