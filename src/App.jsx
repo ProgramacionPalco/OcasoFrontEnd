@@ -14,10 +14,14 @@ import CatalogoEjecutivosVentas from "./pages/catalogos/CatalogoEjecutivosVentas
 import CatalogoEjecutivosVentasProspectos from "./pages/catalogos/CatalogoEjecutivosVentasProspectos";
 import ReporteClientesDocumentos from "./pages/reportes/ReporteClientesDocumentos";
 import ReasignarClientes from "./pages/catalogos/ReasignarClientes";
+import CatalogoAgentesAduanales from "./pages/catalogos/CatalogoAgentesAduanales";
+import CatalogoAduanas from "./pages/catalogos/CatalogoAduanas";
 import CalidadExplorador from "./pages/calidad/CalidadExplorador";
 import ExploradorDocumentos from "./pages/calidad/ExploradorDocumentos";
 import ClientesInactivos from "./pages/clientes/ClientesInactivos";
 import ReporteMovimientos from "./pages/reportes/ReporteMovimientos";
+import ReporteProspeccion from "./pages/reportes/ReporteProspeccion";
+import DocumentosAltas from "./pages/altas/DocumentosAltas";
 import NuevaRequisicion from "./pages/compras/NuevaRequisicion";
 import MisRequisiciones from "./pages/compras/MisRequisiciones";
 import DashboardCompras from "./pages/compras/DashboardCompras";
@@ -91,6 +95,10 @@ function App() {
 
               <Route path="/reportes/movimientos" element={<ReporteMovimientos />} />
 
+              <Route path="/reportes/prospeccion" element={<ReporteProspeccion />} />
+
+              <Route path="/altas/documentos" element={<DocumentosAltas />} />
+
               <Route path="/catalogos" element={<Catalogos />} />
 
               <Route path="/catalogos/documentos" element={<CatalogoDocumentos />} />
@@ -106,6 +114,10 @@ function App() {
               <Route path="/ventas/DashboardVentas" element={<DashboardVentas />} />
 
               <Route path="/catalogos/reasignar-clientes" element={<ReasignarClientes />} />
+
+              <Route path="/catalogos/agentes-aduanales" element={<CatalogoAgentesAduanales />} />
+
+              <Route path="/catalogos/aduanas" element={<CatalogoAduanas />} />
 
               <Route path="/admin/usuarios" element={<Usuarios />} />
 

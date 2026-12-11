@@ -6,6 +6,51 @@ import Workflow from "./components/Workflow";
 import EditarTab from "./components/EditarTab";
 import CotizarTab from "./components/CotizarTab";
 import IntermedioTab from "./components/IntermedioTab";
+import HistorialTab from "./components/HistorialTab";
+import {
+  FaArrowLeft,
+  FaCalendarAlt,
+  FaCalendarPlus,
+  FaEdit,
+  FaFileInvoiceDollar,
+  FaHistory,
+  FaHourglassHalf,
+  FaUserClock,
+  FaUserTie,
+} from "react-icons/fa";
+import { formatearTiempo } from "../reportes/components/formatoReportes";
+
+// Etapa del proceso según el id de estatus (mismos rangos que el Workflow)
+const etapaDeEstatus = (idEstatus) => {
+  const n = Number(idEstatus);
+  if (n >= 1 && n <= 4) return "editar";
+  if (n >= 5 && n <= 9) return "cotizar";
+  if (n >= 10 && n <= 11) return "intermedio";
+  if (n === 12) return "altas";
+  return "";
+};
+
+const GRUPO_POR_ETAPA = {
+  editar: "prospeccion",
+  cotizar: "cotizacion",
+  intermedio: "intermedio",
+  altas: "altas",
+};
+
+// Clase de color de la urgencia (mismos niveles que en Tareas)
+const claseUrgencia = (nivel) => {
+  const n = String(nivel ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+  if (n.startsWith("crit")) return "critica";
+  if (n.startsWith("alta")) return "alta";
+  if (n.startsWith("media")) return "media";
+  return "baja";
+};
+
+const fechaCorta = (f) =>
+  f ? new Date(f).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" }) : "—";
+
+const horaDe = (f) =>
+  f ? new Date(f).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" }) : "";
 
 function ProspectosSeguimiento() {
   const { idProspecto } = useParams();
@@ -25,6 +70,7 @@ function ProspectosSeguimiento() {
     idTipoEmpresa: "",
     tipoContacto: "",
     fechaContacto: "",
+    idAduanas: [],
     aduanas: "",
     rutasOperacion: "",
     volumenEstimadoMensual: "",
@@ -45,6 +91,9 @@ function ProspectosSeguimiento() {
   });
 
   const [estatusHistorial, setEstatusHistorial] = useState([]);
+  // Estatus actual con descripción y tiempo en él (del endpoint de historial)
+  const [resumenEstatus, setResumenEstatus] = useState(null);
+  const navigate = useNavigate();
 
   const obtenerProspecto = async () => {
     try {
@@ -72,6 +121,15 @@ function ProspectosSeguimiento() {
     }
   };
 
+  const obtenerResumenEstatus = async () => {
+    try {
+      const res = await api.get(`/ventas/prospectos/${id}/historial`);
+      setResumenEstatus(res.data);
+    } catch (error) {
+      console.error("Error cargando estatus actual", error);
+    }
+  };
+
   const obtenerEjecutivos = async () => {
     try {
       const res = await api.get("/catalogos/ejecutivosVentasProspectos");
@@ -95,11 +153,13 @@ function ProspectosSeguimiento() {
   const actualizarDatosProspecto = async () => {
     await obtenerProspecto();
     await obtenerEstatusHistorial();
+    await obtenerResumenEstatus();
   };
 
   useEffect(() => {
     obtenerProspecto();
     obtenerEstatusHistorial();
+    obtenerResumenEstatus();
     obtenerEjecutivos();
     obtenerTipoEmpresa();
   }, []);
@@ -115,70 +175,130 @@ function ProspectosSeguimiento() {
     );
   }
 
-  return (
-    <div className="container-fluid">
-      <div className="card shadow-sm mb-4">
-        <div className="card-header">Seguimientos prospectos</div>
-        <div className="card-body">
-          <h2 className="card-title text-break">
-            Nombre del prospecto: {prospecto.nombre}
-          </h2>
-          <Workflow estatusHistorial={estatusHistorial} />
-          <hr />
+  const etapaActual = etapaDeEstatus(prospecto.idEstatus);
+  const nombreEjecutivo = ejecutivo
+    ? [ejecutivo.nombre, ejecutivo.apellidoPaterno, ejecutivo.apellidoMaterno].filter(Boolean).join(" ")
+    : "Sin ejecutivo";
 
-          <div className="row">
-            <div className="col-md-4">
-              <p>
-                <strong>Ejecutivo asignado:</strong>{" "}
-                {ejecutivo
-                  ? `${ejecutivo.nombre} ${ejecutivo.apellidoPaterno} ${ejecutivo.apellidoMaterno}`
-                  : "Sin ejecutivo"}
-              </p>
-            </div>
-            <div className="col-md-4">
-              <p>
-                <strong>Fecha contacto:</strong>{" "}
-                {new Date(prospecto.fechaContacto).toLocaleString("es-MX")}
-              </p>
-            </div>
-            <div className="col-md-4">
-              <p>
-                <strong>Fecha registro:</strong>{" "}
-                {new Date(prospecto.fechaRegistro).toLocaleString("es-MX")}
-              </p>
+  const inicialesEjecutivo = nombreEjecutivo
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0].toUpperCase())
+    .join("");
+
+  const PESTANAS = [
+    { valor: "editar", texto: "Datos del prospecto", icono: <FaEdit />, etapa: "editar" },
+    { valor: "cotizar", texto: "Cotización", icono: <FaFileInvoiceDollar />, etapa: "cotizar" },
+    { valor: "intermedio", texto: "Intermedio", icono: <FaUserClock />, etapa: "intermedio" },
+    { valor: "historial", texto: "Historial", icono: <FaHistory />, cuenta: estatusHistorial.length },
+  ];
+
+  return (
+    <div className="container-fluid dash ps-vista">
+      {/* ========================= */}
+      {/* ENCABEZADO */}
+      {/* ========================= */}
+      <div className="ps-encabezado mb-3">
+        <div className="ps-encabezado-top">
+          <button type="button" className="ps-volver" onClick={() => navigate("/prospectos")}>
+            <FaArrowLeft /> Tareas
+          </button>
+          <span className="ps-encabezado-eyebrow">Seguimiento del prospecto</span>
+        </div>
+
+        <div className="ps-encabezado-principal">
+          <div style={{ minWidth: 0 }}>
+            <h2 className="ps-nombre text-break">{prospecto.nombre}</h2>
+            <div className="ps-chips">
+              <span className={`ps-estatus estatus-grupo-${GRUPO_POR_ETAPA[etapaActual] || "otro"}`}>
+                <span className="estatus-punto" />
+                {resumenEstatus?.estatus || "Sin estatus"}
+                {resumenEstatus?.subEstatus && <small> · {resumenEstatus.subEstatus}</small>}
+              </span>
+              {resumenEstatus?.concluido && (
+                <span className="ps-chip ps-chip-concluido" title="El proceso terminó al pasar a Altas; el tiempo ya no cuenta">
+                  ✔ Concluido{resumenEstatus.horasTotales != null && <> en {formatearTiempo(resumenEstatus.horasTotales)}</>}
+                </span>
+              )}
+              {!resumenEstatus?.concluido && resumenEstatus?.horasEnEstatusActual != null && (
+                <span className="ps-chip" title="Tiempo en el estatus actual">
+                  <FaHourglassHalf /> {formatearTiempo(resumenEstatus.horasEnEstatusActual)} en este estatus
+                </span>
+              )}
+              {prospecto.nivelUrgencia && (
+                <span className={`urgencia-pastilla urgencia-${claseUrgencia(prospecto.nivelUrgencia)}`}>
+                  {prospecto.nivelUrgencia}
+                </span>
+              )}
             </div>
           </div>
+
+        </div>
+
+        {/* Responsable y fechas | etapas: dos tarjetas con el mismo peso visual */}
+        <div className="ps-resumen">
+          <section className="ps-resumen-tarjeta">
+            <h6 className="ps-resumen-titulo">Responsable y fechas</h6>
+            <dl className="ps-datos">
+              <div className="ps-dato">
+                <span className="ps-dato-avatar">
+                  {ejecutivo ? inicialesEjecutivo : <FaUserTie />}
+                </span>
+                <div style={{ minWidth: 0 }}>
+                  <dt>Ejecutivo asignado</dt>
+                  <dd className="text-break">{nombreEjecutivo}</dd>
+                </div>
+              </div>
+              <div className="ps-dato">
+                <span className="ps-dato-icono"><FaCalendarAlt /></span>
+                <div>
+                  <dt>Fecha de contacto</dt>
+                  <dd>{fechaCorta(prospecto.fechaContacto)}</dd>
+                  <small>{horaDe(prospecto.fechaContacto)}</small>
+                </div>
+              </div>
+              <div className="ps-dato">
+                <span className="ps-dato-icono"><FaCalendarPlus /></span>
+                <div>
+                  <dt>Fecha de registro</dt>
+                  <dd>{fechaCorta(prospecto.fechaRegistro)}</dd>
+                  <small>{horaDe(prospecto.fechaRegistro)}</small>
+                </div>
+              </div>
+            </dl>
+          </section>
+
+          <section className="ps-resumen-tarjeta">
+            <h6 className="ps-resumen-titulo">Etapas del proceso</h6>
+            <Workflow estatusHistorial={estatusHistorial} />
+          </section>
         </div>
       </div>
 
-      <ul className="nav nav-tabs mb-4">
-        <li className="nav-item">
+      {/* ========================= */}
+      {/* PESTAÑAS */}
+      {/* ========================= */}
+      <div className="ps-pestanas mb-3" role="tablist">
+        {PESTANAS.map((p) => (
           <button
-            className={`nav-link ${tab === "editar" ? "active" : ""}`}
-            onClick={() => setTab("editar")}
+            key={p.valor}
+            type="button"
+            role="tab"
+            aria-selected={tab === p.valor}
+            className={`ps-pestana ${tab === p.valor ? "activo" : ""}`}
+            onClick={() => setTab(p.valor)}
           >
-            Editar prospecto
+            {p.icono}
+            <span>{p.texto}</span>
+            {p.etapa && p.etapa === etapaActual && (
+              <span className="ps-pestana-actual" title="Etapa en la que está el prospecto">Etapa actual</span>
+            )}
+            {p.cuenta > 0 && <span className="ps-pestana-cuenta">{p.cuenta}</span>}
           </button>
-        </li>
+        ))}
+      </div>
 
-        <li className="nav-item">
-          <button
-            className={`nav-link ${tab === "cotizar" ? "active" : ""}`}
-            onClick={() => setTab("cotizar")}
-          >
-            Cotizar
-          </button>
-        </li>
-
-        <li className="nav-item">
-          <button
-            className={`nav-link ${tab === "intermedio" ? "active" : ""}`}
-            onClick={() => setTab("intermedio")}
-          >
-            Intermedio
-          </button>
-        </li>
-      </ul>
       {tab === "editar" && (
         <EditarTab
           prospecto={prospecto}
@@ -194,6 +314,8 @@ function ProspectosSeguimiento() {
           onProspectoActualizado={actualizarDatosProspecto}
         />
       )}
+
+      {tab === "historial" && <HistorialTab idProspecto={id} />}
 
       {tab === "intermedio" && (
         <IntermedioTab

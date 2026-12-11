@@ -10,7 +10,9 @@ import {
   FaCogs,
   FaChevronDown,
   FaFileAlt,
-  FaBuilding, 
+  FaBuilding,
+  FaIdBadge,
+  FaWarehouse,
   FaUserTie,
   FaUserTag,
   FaBars,
@@ -39,6 +41,7 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
     calidad: enRuta("/calidad"),
     ventas: enRuta("/ventas", "/prospectos", "/cotizador"),
     reportes: enRuta("/reportes"),
+    altas: enRuta("/altas"),
     compras: enRuta("/compras"),
     catalogos: enRuta("/catalogos"),
     admin: enRuta("/admin"),
@@ -46,11 +49,14 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
 
   const [catalogosOpen, setCatalogosOpen] = useState(grupoActivo.catalogos);
   const [reportesOpen, setReportesOpen] = useState(grupoActivo.reportes);
-  const [altasOpen, setAltasOpen] = useState(grupoActivo.reportes);
+  // Subgrupos de Reportes: abiertos por defecto para llegar a cada reporte con un clic
+  const [altasOpen, setAltasOpen] = useState(true);
+  const [reportesVentasOpen, setReportesVentasOpen] = useState(true);
   const [adminOpen, setAdminOpen] = useState(grupoActivo.admin);
   const [calidadOpen, setCalidadOpen] = useState(grupoActivo.calidad);
   const [comprasOpen, setComprasOpen] = useState(grupoActivo.compras);
   const [ventasOpen, setVentasOpen] = useState(grupoActivo.ventas);
+  const [altasSeccionOpen, setAltasSeccionOpen] = useState(grupoActivo.altas);
 
   // Con el menú colapsado, al tocar un grupo se expande el menú y se abre ese grupo
   const alternarGrupo = (abierto, setAbierto) => {
@@ -299,7 +305,8 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
         )}
 
         {(tienePermiso("/clientes") || tienePermiso("/ventas") ||
-          tienePermiso("/clientes/inactivos") || tienePermiso("/reportes/clientes-documentos")) && !collapsed && (
+          tienePermiso("/clientes/inactivos") || tienePermiso("/reportes/clientes-documentos") ||
+          tienePermiso("/altas/documentos")) && !collapsed && (
           <li className="menu-section">Comercial</li>
         )}
 
@@ -354,7 +361,7 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
                         <li>
                           <NavLink to="/prospectos" end className="menu-link">
                             <FaUserPlus className="icon" />
-                            {!collapsed && "Prospectos"}
+                            {!collapsed && "Tareas"}
                           </NavLink>
                         </li>
                       )}
@@ -376,9 +383,60 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
 
         )}
 
-      
+        {/**Sección de altas**/}
+        {tienePermiso("/altas/documentos") && (
 
-        
+          <li className="menu-group">
+
+            <div
+              className={claseGrupo(grupoActivo.altas)}
+              title="Altas"
+              onClick={() => alternarGrupo(altasSeccionOpen, setAltasSeccionOpen)}
+            >
+
+              <div className="menu-title-left">
+
+                <FaUserPlus className="icon" />
+
+                {!collapsed && <span>Altas</span>}
+
+              </div>
+
+              {!collapsed && (
+                <FaChevronDown
+                  className={`arrow ${altasSeccionOpen ? "open" : ""}`}
+                />
+              )}
+
+            </div>
+
+            {!collapsed && altasSeccionOpen && (
+
+              <ul className="submenu">
+
+                <li>
+
+                  <NavLink
+                    to="/altas/documentos"
+                    className="menu-link"
+                  >
+
+                    <FaFileAlt className="icon" />
+                    {!collapsed && "Documentos Altas"}
+
+                  </NavLink>
+
+                </li>
+
+              </ul>
+
+            )}
+
+          </li>
+
+        )}
+        {/**Fin de sección de altas**/}
+
         {tienePermiso("/clientes/inactivos") && (
           <li>
             <NavLink to="/clientes/inactivos" className="menu-link" title="Clientes Inactivos">
@@ -388,7 +446,7 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
           </li>
         )}
 
-        {tienePermiso("/reportes/clientes-documentos") && (
+        {(tienePermiso("/reportes/clientes-documentos") || tienePermiso("/reportes/prospeccion")) && (
 
           <li className="menu-group">
 
@@ -418,15 +476,49 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
 
               <ul className="submenu">
 
+                {/* Reportes de Ventas */}
+                {tienePermiso("/reportes/prospeccion") && (
                 <li
-                  className="submenu-title"
+                  className={`submenu-grupo ${reportesVentasOpen ? "abierto" : ""} ${enRuta("/reportes/prospeccion") ? "con-activo" : ""}`}
+                  role="button"
+                  aria-expanded={reportesVentasOpen}
+                  onClick={() => setReportesVentasOpen(!reportesVentasOpen)}
+                >
+                  <span className="submenu-grupo-texto">
+                    <FaChartLine className="icon" />
+                    Ventas
+                  </span>
+                  <FaChevronDown className={`arrow ${reportesVentasOpen ? "open" : ""}`} />
+                </li>
+                )}
+
+                {tienePermiso("/reportes/prospeccion") && reportesVentasOpen && (
+                  <ul className="submenu">
+                    <li>
+                      <NavLink to="/reportes/prospeccion" className="menu-link">
+                        Prospección y clientes
+                      </NavLink>
+                    </li>
+                  </ul>
+                )}
+
+                {/* Reportes de Altas */}
+                {tienePermiso("/reportes/clientes-documentos") && (
+                <li
+                  className={`submenu-grupo ${altasOpen ? "abierto" : ""} ${enRuta("/reportes/clientes-documentos", "/reportes/movimientos") ? "con-activo" : ""}`}
+                  role="button"
+                  aria-expanded={altasOpen}
                   onClick={() => setAltasOpen(!altasOpen)}
                 >
-                  Altas
+                  <span className="submenu-grupo-texto">
+                    <FaUserPlus className="icon" />
+                    Altas
+                  </span>
                   <FaChevronDown className={`arrow ${altasOpen ? "open" : ""}`} />
                 </li>
+                )}
 
-                {altasOpen && (
+                {tienePermiso("/reportes/clientes-documentos") && altasOpen && (
 
                   <ul className="submenu">
 
@@ -650,13 +742,17 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
         {(tienePermiso("/catalogos/documentos") ||
           tienePermiso("/catalogos/empresas") ||
           tienePermiso("/catalogos/ejecutivos") ||
+          tienePermiso("/catalogos/agentes-aduanales") ||
+          tienePermiso("/catalogos/aduanas") ||
           tienePermiso("/admin/usuarios")) && !collapsed && (
           <li className="menu-section">Configuración</li>
         )}
 
         {(tienePermiso("/catalogos/documentos") ||
           tienePermiso("/catalogos/empresas") ||
-          tienePermiso("/catalogos/ejecutivos")) && (
+          tienePermiso("/catalogos/ejecutivos") ||
+          tienePermiso("/catalogos/agentes-aduanales") ||
+          tienePermiso("/catalogos/aduanas")) && (
 
             <li className="menu-group">
 
@@ -709,6 +805,36 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
 
                         <FaBuilding className="icon" />
                         {!collapsed && "Empresas"}
+
+                      </NavLink>
+
+                    </li>
+
+                  )}
+
+                  {tienePermiso("/catalogos/agentes-aduanales") && (
+
+                    <li>
+
+                      <NavLink to="/catalogos/agentes-aduanales" className="menu-link">
+
+                        <FaIdBadge className="icon" />
+                        {!collapsed && "Agentes aduanales"}
+
+                      </NavLink>
+
+                    </li>
+
+                  )}
+
+                  {tienePermiso("/catalogos/aduanas") && (
+
+                    <li>
+
+                      <NavLink to="/catalogos/aduanas" className="menu-link">
+
+                        <FaWarehouse className="icon" />
+                        {!collapsed && "Aduanas"}
 
                       </NavLink>
 

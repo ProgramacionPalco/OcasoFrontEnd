@@ -9,13 +9,17 @@ import {
     FaCheckCircle,
     FaEye,
     FaUserCheck,
+    FaTimes,
 } from "react-icons/fa";
+import Paginacion from "../../components/Paginacion";
 
 function ClientesInactivos(){
 
     const [clientes,setClientes] = useState([]);
     const [loading,setLoading] = useState(true);
     const [busqueda,setBusqueda] = useState("");
+    const [pagina,setPagina] = useState(1);
+    const [porPagina,setPorPagina] = useState(15);
 
     const navigate = useNavigate();
 
@@ -101,6 +105,11 @@ function ClientesInactivos(){
 
     });
 
+    // Página actual de la lista filtrada (tabla y tarjetas usan la misma)
+    const totalPaginas = Math.max(1, Math.ceil(clientesFiltrados.length / porPagina));
+    const paginaActual = Math.min(pagina, totalPaginas);
+    const clientesPagina = clientesFiltrados.slice((paginaActual - 1) * porPagina, paginaActual * porPagina);
+
     const formatoFecha = (valor) =>
         valor
             ? new Date(valor).toLocaleDateString("es-MX", {
@@ -117,29 +126,75 @@ function ClientesInactivos(){
         <div className="container-fluid dash">
 
             {/* ========================= */}
-            {/* ENCABEZADO */}
+            {/* ENCABEZADO COMPACTO */}
             {/* ========================= */}
 
-            <div className="dash-hero mb-4">
-                <div className="dash-hero-texto">
+            <div className="dash-hero tareas-hero mb-3">
+                <div className="tareas-hero-texto">
                     <span className="dash-eyebrow">Clientes</span>
-                    <h2 className="dash-titulo">Clientes inactivos</h2>
-                    <div className="dash-contexto">
-                        <span>
-                            <FaUserSlash /> {clientes.length.toLocaleString("es-MX")}{" "}
-                            {clientes.length === 1 ? "cliente inactivo" : "clientes inactivos"}
-                        </span>
+                    <div className="tareas-hero-titulo">
+                        <h2 className="dash-titulo">Clientes inactivos</h2>
                     </div>
                 </div>
 
-                <button
-                    type="button"
-                    className="btn btn-light dash-btn-hero"
-                    onClick={()=>navigate("/clientes")}
-                >
-                    <FaArrowLeft />
-                    Clientes activos
-                </button>
+                <div className="tareas-hero-acciones">
+                    <span className="tareas-hero-total">
+                        <FaUserSlash /> <strong>{clientes.length.toLocaleString("es-MX")}</strong>{" "}
+                        {clientes.length === 1 ? "cliente inactivo" : "clientes inactivos"}
+                    </span>
+                    <button
+                        type="button"
+                        className="btn btn-light dash-btn-hero"
+                        onClick={()=>navigate("/clientes")}
+                    >
+                        <FaArrowLeft />
+                        Clientes activos
+                    </button>
+                </div>
+            </div>
+
+            {/* ========================= */}
+            {/* BÚSQUEDA */}
+            {/* ========================= */}
+
+            <div className="tareas-busqueda mb-3">
+                <div className="tareas-busqueda-campos">
+                    <label className="tareas-campo tareas-campo-texto">
+                        <span className="tareas-campo-etiqueta">Buscar cliente inactivo</span>
+                        <span className="tareas-campo-control">
+                            <FaSearch className="tareas-campo-icono" />
+                            <input
+                                type="text"
+                                placeholder="Razón social, RFC o ejecutivo…"
+                                value={busqueda}
+                                onChange={(e)=>{ setBusqueda(e.target.value); setPagina(1); }}
+                                onKeyDown={(e)=> e.key === "Escape" && setBusqueda("")}
+                                aria-label="Buscar cliente"
+                                autoComplete="off"
+                            />
+                            {busqueda && (
+                                <button
+                                    type="button"
+                                    className="tareas-campo-borrar"
+                                    onClick={()=>{ setBusqueda(""); setPagina(1); }}
+                                    aria-label="Borrar búsqueda"
+                                    title="Borrar (Esc)"
+                                >
+                                    <FaTimes />
+                                </button>
+                            )}
+                        </span>
+                    </label>
+                </div>
+
+                <div className="tareas-busqueda-pie">
+                    <span className="tareas-resultado">
+                        <strong>{clientesFiltrados.length.toLocaleString("es-MX")}</strong>
+                        {busqueda
+                            ? ` de ${clientes.length.toLocaleString("es-MX")} clientes coinciden`
+                            : " clientes inactivos en total"}
+                    </span>
+                </div>
             </div>
 
             {/* ========================= */}
@@ -147,26 +202,6 @@ function ClientesInactivos(){
             {/* ========================= */}
 
             <div className="dash-panel p-0 overflow-hidden mb-4">
-
-                <div className="listado-toolbar">
-
-                    <div className="explorador-buscar listado-buscar">
-                        <FaSearch />
-                        <input
-                            type="text"
-                            placeholder="Buscar cliente, RFC o ejecutivo..."
-                            value={busqueda}
-                            onChange={(e)=>setBusqueda(e.target.value)}
-                            aria-label="Buscar cliente"
-                        />
-                    </div>
-
-                    <span className="listado-contador">
-                        Mostrando <strong>{clientesFiltrados.length.toLocaleString("es-MX")}</strong> de{" "}
-                        <strong>{clientes.length.toLocaleString("es-MX")}</strong>
-                    </span>
-
-                </div>
 
                 {loading ? (
 
@@ -209,17 +244,22 @@ function ClientesInactivos(){
 
                                 <tbody>
 
-                                    {clientesFiltrados.map(cliente=>(
+                                    {clientesPagina.map(cliente=>(
 
                                         <tr key={cliente.id}>
 
                                             <td>
-                                                <div className="cliente-nombre">
+                                                <button
+                                                    type="button"
+                                                    className="cliente-nombre prospecto-nombre-btn"
+                                                    onClick={()=>navigate(`/clientes/${cliente.id}`)}
+                                                    title="Abrir detalle del cliente"
+                                                >
                                                     <span className="cliente-avatar ci-avatar">
                                                         {inicial(cliente.razonSocial)}
                                                     </span>
                                                     <span className="text-break">{cliente.razonSocial}</span>
-                                                </div>
+                                                </button>
                                             </td>
 
                                             <td>
@@ -237,7 +277,7 @@ function ClientesInactivos(){
                                             </td>
 
                                             <td>
-                                                <span className="estatus-pastilla estatus-negado">
+                                                <span className="estatus-pastilla estatus-etiqueta estatus-negado">
                                                     <span className="estatus-punto" />
                                                     Inactivo
                                                 </span>
@@ -278,7 +318,7 @@ function ClientesInactivos(){
 
                         <div className="d-md-none p-3">
 
-                            {clientesFiltrados.map(cliente=>(
+                            {clientesPagina.map(cliente=>(
 
                                 <div className="cliente-tarjeta ci-tarjeta" key={cliente.id}>
 
@@ -290,7 +330,7 @@ function ClientesInactivos(){
                                         <div className="flex-grow-1" style={{ minWidth: 0 }}>
                                             <div className="d-flex justify-content-between align-items-start gap-2">
                                                 <div className="fw-semibold text-break">{cliente.razonSocial}</div>
-                                                <span className="estatus-pastilla estatus-negado">Inactivo</span>
+                                                <span className="estatus-pastilla estatus-etiqueta estatus-negado"><span className="estatus-punto" />Inactivo</span>
                                             </div>
                                             {cliente.rfc && (
                                                 <span className="cliente-rfc d-inline-block mt-1">{cliente.rfc}</span>
@@ -330,6 +370,14 @@ function ClientesInactivos(){
                             ))}
 
                         </div>
+
+                        <Paginacion
+                            total={clientesFiltrados.length}
+                            pagina={paginaActual}
+                            porPagina={porPagina}
+                            onPagina={setPagina}
+                            onPorPagina={(n)=>{ setPorPagina(n); setPagina(1); }}
+                        />
                     </>
                 )}
 

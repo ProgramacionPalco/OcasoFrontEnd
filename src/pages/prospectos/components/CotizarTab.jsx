@@ -14,6 +14,8 @@ import { DataGrid } from "@mui/x-data-grid";
 import { Button, TextField } from "@mui/material";
 
 import Swal from "sweetalert2";
+import ModalCambioEstatus from "./ModalCambioEstatus";
+import { estiloGridSeguimiento } from "./estiloGridSeguimiento";
 
 function CotizarTab({ prospecto: prospectoInicial, onProspectoActualizado }) {
   /* import del select para seleccion multiple */
@@ -157,7 +159,14 @@ function CotizarTab({ prospecto: prospectoInicial, onProspectoActualizado }) {
       minWidth: 120,
     },
     { field: "servicio", headerName: "Servicio", flex: 1, minWidth: 120 },
-    { field: "estatus", headerName: "Estatus", flex: 1, minWidth: 120 },
+    {
+      field: "estatus",
+      headerName: "Estatus",
+      flex: 1,
+      minWidth: 120,
+      renderCell: (params) =>
+        params.value ? <span className="ps-tag">{params.value}</span> : <span className="text-body-secondary">—</span>,
+    },
   ];
 
   const opcionesServicios = servicios
@@ -182,371 +191,206 @@ function CotizarTab({ prospecto: prospectoInicial, onProspectoActualizado }) {
     );
   }
 
+  const abrirModalEstatus = async () => {
+    await obtenerEstatus();
+
+    setFormEstatus({
+      ...formEstatus,
+      idEstatus: prospecto.idEstatus,
+      id: prospecto.id,
+    });
+
+    setFormComentarios({
+      ...formComentarios,
+      idProspecto: prospecto.id,
+      idEstatus: prospecto.idEstatus,
+    });
+
+    setModalEstatus(true);
+  };
+
+  const avisoCotizador = async () => {
+    await Swal.fire({
+      icon: "warning",
+      title: "Aviso",
+      html: `La seccion de cotizador sera habilitada proximamente`,
+      confirmButtonText: "Aceptar",
+      confirmButtonColor: "#830912",
+      allowOutsideClick: false,
+    });
+
+    /* await obtenerServicios();
+    await obtenerServiciosRegistrados();
+
+    setCotizadorSeccion(true); */
+  };
+
+  const guardarComentario = async () => {
+    const resultado = await registrarComentario();
+
+    if (resultado !== "Comentario registrado exitosamente") {
+      await Swal.fire({
+        icon: "warning",
+        title: "Aviso",
+        html: `${resultado}`,
+        confirmButtonText: "Aceptar",
+        confirmButtonColor: "#830912",
+        allowOutsideClick: false,
+      });
+    } else {
+      setFormComentarios((prev) => ({
+        ...prev,
+        comentario: "",
+      }));
+      await Swal.fire({
+        icon: "success",
+        html: `${resultado}`,
+        confirmButtonText: "Aceptar",
+        confirmButtonColor: "#28a745",
+        allowOutsideClick: false,
+      });
+    }
+  };
+
+  const guardarEstatus = async () => {
+    const resultado = await actualizarEstatusProspectos();
+
+    if (resultado !== "Estatus del prospecto actualizado exitosamente") {
+      await Swal.fire({
+        icon: "warning",
+        title: "Aviso",
+        html: `${resultado}`,
+        confirmButtonText: "Aceptar",
+        confirmButtonColor: "#830912",
+        allowOutsideClick: false,
+      });
+    } else {
+      await Swal.fire({
+        icon: "success",
+        html: `${resultado}`,
+        confirmButtonText: "Aceptar",
+        confirmButtonColor: "#28a745",
+        allowOutsideClick: false,
+      });
+      setModalEstatus(false);
+    }
+  };
+
   return (
-    <div className="container-fluid py-4">
-      <div className="row">
-        <div className="col-12">
-          <div className="card shadow-sm">
-            <div className="card-body">
-              <div className="row">
-                <div className="col-12 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3">
-                  <h3 className="mb-0">Cotizar prospecto</h3>
-
-                  <button
-                    className="btn btn-success btn-sm d-inline-flex align-items-center gap-2 align-self-start align-self-sm-auto"
-                    onClick={async () => {
-                      await obtenerEstatus();
-
-                      setFormEstatus({
-                        ...formEstatus,
-                        idEstatus: prospecto.idEstatus,
-                        id: prospecto.id,
-                      });
-
-                      setFormComentarios({
-                        ...formComentarios,
-                        idProspecto: prospecto.id,
-                        idEstatus: prospecto.idEstatus,
-                      });
-
-                      setModalEstatus(true);
-                    }}
-                  >
-                    <FaSyncAlt /> Actualizar estatus cotización
-                  </button>
-                </div>
-
-                {/* tarjeta cotizaciones */}
-                <div className="col-12">
-                  <div
-                    className="card border-0 shadow-sm mb-3"
-                    style={{ borderLeft: "4px solid #0d6efd" }}
-                  >
-                    <div className="card-body d-flex flex-column flex-lg-row align-items-lg-center gap-3">
-                      <div
-                        className="d-flex align-items-center gap-3 flex-grow-1"
-                        style={{ minWidth: 0 }}
-                      >
-                        <div
-                          className="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 bg-primary bg-opacity-10 text-primary"
-                          style={{ width: 52, height: 52 }}
-                        >
-                          <FaFileInvoiceDollar size={22} />
-                        </div>
-
-                        <div style={{ minWidth: 0 }}>
-                          <small className="text-muted text-uppercase fw-semibold d-block">
-                            Cotizaciones del prospecto
-                          </small>
-                          <h5 className="fw-bold mb-0">
-                            {prospectosCotizaciones.length}{" "}
-                            {prospectosCotizaciones.length === 1
-                              ? "cotización registrada"
-                              : "cotizaciones registradas"}
-                          </h5>
-                        </div>
-                      </div>
-
-                      <div className="d-flex flex-wrap gap-2 justify-content-lg-end">
-                        <button
-                          className="btn btn-primary btn-sm d-inline-flex align-items-center gap-2"
-                          onClick={async () => {
-                            /* alert(
-                        "La seccion de cotizador sera habilitada proximamente",
-                      ); */
-
-                            await Swal.fire({
-                              icon: "warning",
-                              title: "Aviso",
-                              html: `La seccion de cotizador sera habilitada proximamente`,
-                              confirmButtonText: "Aceptar",
-                              confirmButtonColor: "#830912",
-                              allowOutsideClick: false,
-                            });
-
-                            /* await obtenerServicios();
-                      await obtenerServiciosRegistrados();
-
-                      setCotizadorSeccion(true); */
-                          }}
-                        >
-                          <FaCalculator /> Cotizar servicio
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <h5 className="fw-bold mb-2">Cotizaciones historial</h5>
-                {!isMobile ? (
-                  <DataGrid
-                    rows={prospectosCotizaciones}
-                    columns={columnsContactos}
-                    loading={loading}
-                    pageSizeOptions={[5, 10, 25, 50]}
-                    disableRowSelectionOnClick
-                    initialState={{
-                      pagination: {
-                        paginationModel: { pageSize: 30 },
-                      },
-                    }}
-                    sx={{
-                      backgroundColor: "#fff",
-                      borderRadius: "10px",
-                      border: "1px solid #e5e7eb",
-
-                      "& .MuiDataGrid-columnHeaders": {
-                        backgroundColor: "#1f2937",
-                        color: "#fff",
-                        fontWeight: "bold",
-                      },
-
-                      "& .MuiDataGrid-columnHeaderTitle": {
-                        fontWeight: "bold",
-                        color: "#fff",
-                      },
-
-                      "& .MuiDataGrid-columnHeader": {
-                        backgroundColor: "#1f2937",
-                        color: "#fff",
-                      },
-
-                      "& .MuiDataGrid-cell": {
-                        borderColor: "#f1f5f9",
-                      },
-
-                      "& .MuiDataGrid-row:hover": {
-                        backgroundColor: "#f8fafc",
-                      },
-                    }}
-                  />
-                ) : (
-                  <>
-                    {/* CARDS DE COTIZACIONES EN MÓVIL */}
-                    <div className="row g-3">
-                      {prospectosCotizaciones.length === 0 ? (
-                        <div className="col-12 text-center text-muted py-4">
-                          No hay cotizaciones registradas.
-                        </div>
-                      ) : (
-                        prospectosCotizaciones.map((cotizacion) => (
-                          <div className="col-12" key={cotizacion.id}>
-                            <div className="card shadow-sm border-0 rounded-3">
-                              <div className="card-body">
-                                {/* ENCABEZADO */}
-                                <div className="d-flex justify-content-between align-items-start gap-2 mb-3">
-                                  <div
-                                    className="flex-grow-1"
-                                    style={{ minWidth: 0 }}
-                                  >
-                                    <h6 className="fw-bold mb-1 text-break">
-                                      {cotizacion.prospectoNombre ||
-                                        "Sin prospecto"}
-                                    </h6>
-
-                                    <small className="text-muted">
-                                      Cotización #{cotizacion.id}
-                                    </small>
-                                  </div>
-
-                                  <span className="badge bg-primary">
-                                    {cotizacion.estatus || "Sin estatus"}
-                                  </span>
-                                </div>
-
-                                <hr />
-
-                                {/* SERVICIO */}
-                                <div className="mb-2">
-                                  <small className="text-muted d-block">
-                                    Servicio
-                                  </small>
-
-                                  <span className="fw-medium text-break">
-                                    {cotizacion.servicio || "Sin servicio"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
+    <div className="dash-panel ps-panel">
+      {/* ===== ENCABEZADO DE LA PESTAÑA ===== */}
+      <div className="ps-panel-header">
+        <div className="d-flex align-items-center gap-3" style={{ minWidth: 0 }}>
+          <span className="ps-panel-icono">
+            <FaFileInvoiceDollar />
+          </span>
+          <div style={{ minWidth: 0 }}>
+            <h4 className="ps-panel-titulo">Cotización</h4>
+            <p className="ps-panel-sub">
+              <strong>{prospectosCotizaciones.length}</strong>{" "}
+              {prospectosCotizaciones.length === 1 ? "cotización registrada" : "cotizaciones registradas"}
+            </p>
           </div>
         </div>
 
-        <div className="col-12 mt-4">
-          {cotizadorSeccion && (
-            <div className="card shadow-sm">
-              <div className="card-body">
-                <div className="row">
-                  <h3 className="my-4">Generar cotizacion</h3>
-
-                  <div className="col-md-4">
-                    <label>Servicios Registrados</label>
-
-                    <Select
-                      placeholder="Seleccione servicio"
-                      options={opcionesServicios}
-                    />
-                  </div>
-
-                  <div className="col-md-8 d-flex align-items-end justify-content-end mt-3 mt-md-0">
-                    <button
-                      type="button"
-                      className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
-                      onClick={() => setCotizadorSeccion(false)}
-                    >
-                      <FaTimes /> Cancelar
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+        <div className="ps-panel-acciones">
+          <button
+            type="button"
+            className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2"
+            onClick={avisoCotizador}
+          >
+            <FaCalculator /> Cotizar servicio
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm d-inline-flex align-items-center gap-2"
+            onClick={abrirModalEstatus}
+          >
+            <FaSyncAlt /> Actualizar estatus
+          </button>
         </div>
+      </div>
 
-        {/* MODAL ESTATUS */}
-        {modalEstatus && (
-          <div className="modal-overlay">
-            <div className="modal-box-prospectos modal-prospectos">
-              <div className="modal-header">
-                <h2>Actualizar estatus cotizacion</h2>
-              </div>
+      {/* ===== HISTORIAL DE COTIZACIONES ===== */}
+      <div className="ps-bloque">
+        <h6 className="ps-bloque-titulo">Historial de cotizaciones</h6>
 
-              <div className="form-grid-prospectos">
-                <div className="form-group full-prospectos">
-                  <label>Estatus cotizaciones</label>
-
-                  <select
-                    value={formEstatus.idEstatus}
-                    onChange={(e) => {
-                      setFormEstatus({
-                        ...formEstatus,
-                        idEstatus: Number(e.target.value),
-                      });
-
-                      setFormComentarios({
-                        ...formComentarios,
-                        idEstatus: Number(e.target.value),
-                      });
-                    }}
-                  >
-                    <option value="">Seleccione estatus de cotizacion</option>
-
-                    {estatus.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.descripcionSubEstatus}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="form-group span-3-prospectos">
-                  <label>Comentarios</label>
-
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    value={formComentarios.comentario || ""}
-                    onChange={(e) =>
-                      setFormComentarios((prev) => ({
-                        ...prev,
-                        comentario: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="form-group span-1-prospectos">
-                  <button
-                    className="btn btn-primary btn-sm mt-4"
-                    onClick={async () => {
-                      const resultado = await registrarComentario();
-
-                      if (resultado !== "Comentario registrado exitosamente") {
-                        /* alert(resultado); */
-                        await Swal.fire({
-                          icon: "warning",
-                          title: "Aviso",
-                          html: `${resultado}`,
-                          confirmButtonText: "Aceptar",
-                          confirmButtonColor: "#830912",
-                          allowOutsideClick: false,
-                        });
-                      } else {
-                        setFormComentarios((prev) => ({
-                          ...prev,
-                          comentario: "",
-                        }));
-                        /* alert(resultado); */
-                        await Swal.fire({
-                          icon: "success",
-                          html: `${resultado}`,
-                          confirmButtonText: "Aceptar",
-                          confirmButtonColor: "#28a745",
-                          allowOutsideClick: false,
-                        });
-                      }
-                    }}
-                  >
-                    enviar comentarios
-                  </button>
+        {!isMobile ? (
+          <DataGrid
+            rows={prospectosCotizaciones}
+            columns={columnsContactos}
+            loading={loading}
+            autoHeight
+            pageSizeOptions={[5, 10, 25, 50]}
+            disableRowSelectionOnClick
+            initialState={{
+              pagination: {
+                paginationModel: { pageSize: 30 },
+              },
+            }}
+            localeText={{ noRowsLabel: "No hay cotizaciones registradas" }}
+            sx={estiloGridSeguimiento}
+          />
+        ) : prospectosCotizaciones.length === 0 ? (
+          <div className="ps-vacio">No hay cotizaciones registradas.</div>
+        ) : (
+          <div className="ps-tarjetas">
+            {prospectosCotizaciones.map((cotizacion) => (
+              <div className="ps-tarjeta" key={cotizacion.id}>
+                <div className="d-flex justify-content-between align-items-start gap-2">
+                  <div style={{ minWidth: 0 }}>
+                    <strong className="d-block text-break">{cotizacion.servicio || "Sin servicio"}</strong>
+                    <small className="text-body-secondary">Cotización #{cotizacion.id}</small>
+                  </div>
+                  <span className="ps-tag">{cotizacion.estatus || "Sin estatus"}</span>
                 </div>
               </div>
-
-              <div className="modal-footer-prospectos">
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={async () => {
-                    const resultado = await actualizarEstatusProspectos();
-
-                    if (
-                      resultado !==
-                      "Estatus del prospecto actualizado exitosamente"
-                    ) {
-                      /* alert(resultado); */
-                      await Swal.fire({
-                        icon: "warning",
-                        title: "Aviso",
-                        html: `${resultado}`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#830912",
-                        allowOutsideClick: false,
-                      });
-                    } else {
-                      /* alert(resultado); */
-                      await Swal.fire({
-                        icon: "success",
-                        html: `${resultado}`,
-                        confirmButtonText: "Aceptar",
-                        confirmButtonColor: "#28a745",
-                        allowOutsideClick: false,
-                      });
-                      setModalEstatus(false);
-                    }
-                  }}
-                >
-                  Actualizar estatus
-                </button>
-
-                <button
-                  className="btn btn-secondary btn-sm"
-                  onClick={async () => {
-                    setModalEstatus(false);
-                  }}
-                >
-                  Cancelar
-                </button>
-              </div>
-            </div>
+            ))}
           </div>
         )}
       </div>
+
+      {/* ===== GENERAR COTIZACIÓN (deshabilitado por ahora) ===== */}
+      {cotizadorSeccion && (
+        <div className="ps-bloque border-top">
+          <div className="row g-3 align-items-end">
+            <h6 className="ps-bloque-titulo col-12 mb-0">Generar cotización</h6>
+
+            <div className="col-md-4">
+              <label className="form-label">Servicios registrados</label>
+              <Select placeholder="Seleccione servicio" options={opcionesServicios} />
+            </div>
+
+            <div className="col-md-8 d-flex justify-content-end">
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"
+                onClick={() => setCotizadorSeccion(false)}
+              >
+                <FaTimes /> Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ESTATUS */}
+      {modalEstatus && (
+        <ModalCambioEstatus
+          titulo="Actualizar estatus de cotización"
+          nombreProspecto={prospecto.nombre}
+          etiquetaEstatus="Estatus de cotización"
+          placeholder="Seleccione estatus de cotización"
+          estatus={estatus}
+          formEstatus={formEstatus}
+          setFormEstatus={setFormEstatus}
+          formComentarios={formComentarios}
+          setFormComentarios={setFormComentarios}
+          onGuardarComentario={guardarComentario}
+          onActualizar={guardarEstatus}
+          onCerrar={() => setModalEstatus(false)}
+        />
+      )}
     </div>
   );
 }
