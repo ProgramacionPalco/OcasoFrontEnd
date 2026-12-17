@@ -563,7 +563,7 @@ export default function Proveedores() {
         },
         {
             name: "Acciones",
-            right: true,
+            id: "der-acciones",
             width: "145px",
             ignoreRowClick: true,
             cell: row => (

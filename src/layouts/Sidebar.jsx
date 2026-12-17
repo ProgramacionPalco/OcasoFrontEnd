@@ -26,7 +26,10 @@ import {
    FaChartLine,
    FaFileInvoiceDollar,
    FaClipboardCheck,
-   FaTruck
+   FaTruck,
+   FaUserShield,
+   FaBoxOpen,
+   FaUserFriends
 } from "react-icons/fa";
 
 function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
@@ -46,6 +49,7 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
     compras: enRuta("/compras"),
     catalogos: enRuta("/catalogos"),
     admin: enRuta("/admin"),
+    seguridad: enRuta("/seguridad"),
   };
 
   const [catalogosOpen, setCatalogosOpen] = useState(grupoActivo.catalogos);
@@ -58,6 +62,7 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
   const [comprasOpen, setComprasOpen] = useState(grupoActivo.compras);
   const [ventasOpen, setVentasOpen] = useState(grupoActivo.ventas);
   const [altasSeccionOpen, setAltasSeccionOpen] = useState(grupoActivo.altas);
+  const [seguridadOpen, setSeguridadOpen] = useState(grupoActivo.seguridad);
 
   // Con el menú colapsado, al tocar un grupo se expande el menú y se abre ese grupo
   const alternarGrupo = (abierto, setAbierto) => {
@@ -556,7 +561,7 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
 
         )}
 
-                {/**Sección de compras**/}
+        {/**Sección de compras**/}
         {(tienePermiso("/compras/dashboard") || tienePermiso("/compras/nueva") || tienePermiso("/compras/mis-requisiciones") || tienePermiso("/compras/proveedores")
         ) && !collapsed && (
           <li className="menu-section">Operación</li>
@@ -763,7 +768,111 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
         )}  
 
 
-        {/**Fin de sección de compras**/}  
+        {/**Fin de sección de compras**/}
+
+        {/**Sección de seguridad**/}
+        {(tienePermiso("/seguridad/visitantes") || tienePermiso("/seguridad/paqueteria") || tienePermiso("/seguridad/paqueteria/recepcion") || tienePermiso("/seguridad/guardias") || tienePermiso("/seguridad/bitacora-empleados")
+        ) && !collapsed && (
+          <li className="menu-section">Seguridad</li>
+        )}
+
+        {(tienePermiso("/seguridad/visitantes") 
+        || tienePermiso("/seguridad/paqueteria") 
+        || tienePermiso("/seguridad/paqueteria/recepcion") 
+        || tienePermiso("/seguridad/guardias")
+        || tienePermiso("/seguridad/bitacora-empleados")
+        ) && (
+
+            <li className="menu-group">
+
+                <div
+                    className={claseGrupo(grupoActivo.seguridad)}
+                    title="Seguridad"
+                    onClick={() =>
+                        alternarGrupo(seguridadOpen, setSeguridadOpen)
+                    }
+                >
+                    <div className="menu-title-left">
+                        <FaUserShield className="icon" />
+                        {!collapsed && <span>Seguridad</span>}
+                    </div>
+
+                    {!collapsed && (
+                        <FaChevronDown
+                            className={`arrow ${seguridadOpen ? "open" : ""}`}
+                        />
+                    )}
+                </div>
+
+                {!collapsed && seguridadOpen && (
+                    <ul className="submenu">
+
+                        {tienePermiso("/seguridad/visitantes") && (
+                            <li>
+                                <NavLink
+                                    to="/seguridad/visitantes"
+                                    className="menu-link"
+                                >
+                                    <FaUserFriends className="icon" />
+                                    Visitantes
+                                </NavLink>
+                            </li>
+                        )}
+
+                        {tienePermiso("/seguridad/paqueteria") && (
+                            <li>
+                                <NavLink
+                                    to="/seguridad/paqueteria"
+                                    end
+                                    className="menu-link"
+                                >
+                                    <FaBoxOpen className="icon" />
+                                    Control de paquetería
+                                </NavLink>
+                            </li>
+                        )}
+
+                        {tienePermiso("/seguridad/paqueteria/recepcion") && (
+                            <li>
+                                <NavLink
+                                    to="/seguridad/paqueteria/recepcion"
+                                    className="menu-link"
+                                >
+                                    <FaBoxOpen className="icon" />
+                                    Recepción de paquetes
+                                </NavLink>
+                            </li>
+                        )}
+
+                        {tienePermiso("/seguridad/guardias") && (
+                          <li>
+                              <NavLink
+                                  to="/seguridad/guardias"
+                                  className="menu-link"
+                              >
+                                  <FaUserShield className="icon" />
+                                  Guardias
+                              </NavLink>
+                          </li>
+                        )}
+
+                        {tienePermiso("/seguridad/bitacora-empleados") && (
+                          <li>
+                              <NavLink
+                                  to="/seguridad/bitacora-empleados"
+                                  className="menu-link"
+                              >
+                                  <FaClipboardList className="icon" />
+                                  Bitácora de empleados
+                              </NavLink>
+                          </li>
+                        )}
+                    </ul>
+                )}
+
+            </li>
+        )}
+        {/**Fin de sección de seguridad**/}
 
         {(tienePermiso("/catalogos/documentos") ||
           tienePermiso("/catalogos/empresas") ||

@@ -159,29 +159,82 @@ export const obtenerPolizas = () => {
     return api.get("/compras/catalogos/polizas");
 };
 
+// PAQUETERÍA
+
+export const obtenerPaqueteria = (estatus, fecha) =>
+    api.get("/seguridad-palco/paqueteria", {
+        params: { estatus, fecha }
+    });
+
+export const obtenerPaqueteriaPorId = (id) =>
+    api.get(`/seguridad-palco/paqueteria/${id}`);
+
+export const registrarMovimientoPaqueteria = (id, datos) =>
+    api.post(`/seguridad-palco/paqueteria/${id}/movimientos`, datos);
+
+export const registrarFirmaPaqueteria = (id, archivo) => {
+    const formData = new FormData();
+    formData.append("archivo", archivo);
+
+    return api.post(
+        `/seguridad-palco/paqueteria/${id}/firma`,
+        formData
+    );
+};
+
+// ==============================
+// SEGURIDAD - VISITANTES
+// ==============================
+
+// Registrar visitante
+export const crearVisitante = (datos) =>
+    api.post("/seguridad-palco/visitantes", datos);
+
+// Consultar bitácora por fecha
+export const obtenerVisitantes = (fecha) =>
+    api.get("/seguridad-palco/visitantes", {
+        params: { fecha }
+    });
+
+// Consultar detalle
+export const obtenerVisitantePorId = (id) =>
+    api.get(`/seguridad-palco/visitantes/${id}`);
+
+// Consultar personas dentro
+export const obtenerPersonasDentro = () =>
+    api.get("/seguridad-palco/visitantes/dentro");
+
+// Registrar salida individual
+export const registrarSalidaVisitante = (id, datos) =>
+    api.put(`/seguridad-palco/visitantes/personas/${id}/salida`, datos);
+
+// GUARDIAS
+export const obtenerGuardias = () =>
+    api.get("/seguridad-palco/guardias");
+
+export const obtenerGuardia = (id) =>
+    api.get(`/seguridad-palco/guardias/${id}`);
+
+export const crearGuardia = (datos) =>
+    api.post("/seguridad-palco/guardias", datos);
+
+export const editarGuardia = (id, datos) =>
+    api.put(`/seguridad-palco/guardias/${id}`, datos);
+
+export const eliminarGuardia = (id) =>
+    api.delete(`/seguridad-palco/guardias/${id}`);
+
+// Consultar bitácora de entradas y salidas de empleados
+export const obtenerBitacoraEmpleados = async (fecha) => {
+    return await api.get("/seguridad-palco/empleados/bitacora", {
+        params: { fecha }
+    });
+};
+
+// Consultar sucursales
+export const obtenerSucursales = async () => {
+    const response = await api.get("/seguridad-palco/sucursales");
+    return response.data;
+};
+
 export default api;
-//import axios from "axios";
-//
-//// Configuración para el proceso en desarrollo
-////const api = axios.create({
-////  baseURL: "https://localhost:7094/api"
-////});
-//// Configuración para producción (ajustar IP y puerto según tu backend)
-//const api = axios.create({
-//  baseURL: "http://192.168.1.234:9099/api"
-//});
-//
-//
-//api.interceptors.request.use((config) => {
-//
-//  const token = localStorage.getItem("token");
-//
-//  if (token) {
-//    config.headers.Authorization = `Bearer ${token}`;
-//  }
-//
-//  return config;
-//
-//});
-//
-//export default api;

@@ -12829,6 +12829,440 @@ body > div > .rs__menu {
 .dv-aviso-filtro { height: 42px; }
 
 /* ==========================================================
+   TABLAS (react-data-table-component)
+   Columnas alineadas a la derecha: se les pone un id que
+   empiece con "der-" (p. ej. id: "der-total"). Sustituye a
+   "right: true", que con styled-components 6 llega al HTML y
+   React marca como error en consola.
+   ========================================================== */
+
+.rdt_TableCol[data-column-id^="der-"],
+.rdt_TableCell[data-column-id^="der-"] {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+/* ==========================================================
+   RECEPCIÓN DE PAQUETERÍA (Seguridad)
+   ========================================================== */
+
+.pq-celda {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 0;
+}
+
+.pq-celda strong {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pq-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--dash-texto-suave, var(--bs-secondary-color));
+  white-space: nowrap;
+}
+
+.pq-sub svg {
+  font-size: 11px;
+  opacity: .8;
+}
+
+.pq-demora {
+  color: var(--bs-warning-text-emphasis);
+  font-weight: 600;
+}
+
+.pq-destinatario {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.pq-avatar {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: var(--bs-primary-text-emphasis);
+  background: rgba(var(--bs-primary-rgb), .12);
+}
+
+.pq-girando {
+  animation: pq-girar .8s linear infinite;
+}
+
+@keyframes pq-girar {
+  to { transform: rotate(360deg); }
+}
+
+.pq-btn-recibir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.pq-firmado {
+  color: var(--bs-success-text-emphasis);
+}
+
+/* Firma del destinatario */
+.btn.pq-firma-limpiar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--dash-texto-suave);
+}
+
+.btn.pq-firma-limpiar:hover {
+  color: var(--bs-danger);
+}
+
+.pq-firma {
+  position: relative;
+  margin: 14px 18px 0;
+  border: 2px dashed var(--dash-borde);
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+  transition: border-color .2s ease;
+}
+
+.pq-firma:hover,
+.pq-firma:focus-within {
+  border-color: rgba(var(--bs-primary-rgb), .55);
+}
+
+/* El lienzo siempre blanco: la firma se guarda como PNG con trazo negro */
+.pq-firma-lienzo {
+  display: block;
+  width: 100%;
+  height: 200px;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.pq-firma-linea {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 30px;
+  padding-top: 6px;
+  border-top: 1px solid #c3cad5;
+  font-size: 11.5px;
+  text-align: center;
+  color: #8a94a6;
+  pointer-events: none;
+  user-select: none;
+}
+
+.pq-firma-ayuda {
+  margin: 8px 18px 16px;
+  font-size: 12.5px;
+  color: var(--dash-texto-suave);
+}
+
+/* Bloque de entrega en el historial */
+.pq-entregado {
+  border-left: 4px solid var(--bs-success);
+}
+
+/* Modal de detalle */
+.pq-modal-header {
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.pq-modal-titulo {
+  flex: 1;
+  min-width: 0;
+}
+
+.pq-modal-titulo .modal-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pq-modal-titulo .rd-modal-sub {
+  margin-top: 6px;
+}
+
+@media (max-width: 767.98px) {
+  .pq-celda { align-items: flex-end; text-align: right; }
+}
+
+/* Indicador de actualización automática (Seguridad) */
+.seg-en-vivo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, .85);
+  white-space: nowrap;
+}
+
+.seg-en-vivo-punto {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.seg-en-vivo-punto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  animation: seg-latido 1.8s ease-out infinite;
+}
+
+.seg-en-vivo.pausado .seg-en-vivo-punto {
+  background: #fbbf24;
+}
+
+.seg-en-vivo.pausado .seg-en-vivo-punto::after {
+  animation: none;
+}
+
+@keyframes seg-latido {
+  from { transform: scale(1); opacity: .7; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seg-en-vivo-punto::after { animation: none; }
+}
+
+/* ==========================================================
+   GUARDIAS (Seguridad)
+   ========================================================== */
+
+.gd-acciones {
+  display: inline-flex;
+  gap: 6px;
+}
+
+/* Botón suave rojo para acciones destructivas en tablas */
+.dash .btn.dash-btn-peligro,
+.btn.dash-btn-peligro {
+  color: var(--bs-danger-text-emphasis);
+  background: rgba(var(--bs-danger-rgb), .1);
+  border: 1px solid rgba(var(--bs-danger-rgb), .2);
+}
+
+.dash .btn.dash-btn-peligro:hover,
+.btn.dash-btn-peligro:hover,
+.btn.dash-btn-peligro:focus-visible {
+  color: #fff;
+  background: var(--bs-danger);
+  border-color: var(--bs-danger);
+}
+
+/* ==========================================================
+   CONTROL DE VISITANTES (Seguridad)
+   Reutiliza pq-celda, pq-sub, pq-avatar y pq-destinatario
+   ========================================================== */
+
+.vs-fecha {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+
+.vs-fecha svg {
+  position: absolute;
+  left: 12px;
+  font-size: 13px;
+  color: var(--dash-texto-suave);
+  pointer-events: none;
+}
+
+.vs-fecha input {
+  height: 38px;
+  padding: 0 10px 0 34px;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg);
+  outline: none;
+  color-scheme: light dark;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.vs-fecha input:focus {
+  border-color: var(--bs-primary);
+  box-shadow: 0 0 0 3px rgba(var(--bs-primary-rgb), .15);
+}
+
+/* El buscador ocupa todo su espacio para que la fecha quede pegada */
+.explorador-buscar.vs-buscar input {
+  width: 100%;
+}
+
+@media (max-width: 767.98px) {
+  .vs-fecha,
+  .vs-fecha input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+}
+
+.pq-sub.vs-nombres {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vs-percance {
+  border-left: 4px solid var(--bs-danger);
+}
+
+.vs-personas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px 18px;
+}
+
+.vs-persona {
+  padding: 12px 14px;
+  border: 1px solid var(--dash-borde);
+  border-radius: 12px;
+  background: var(--bs-tertiary-bg);
+  transition: border-color .15s ease;
+}
+
+.vs-persona:hover {
+  border-color: rgba(var(--bs-primary-rgb), .4);
+}
+
+.vs-persona-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vs-persona-cabecera .pq-celda {
+  padding: 0;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.vs-persona-datos,
+.vs-persona-tiempos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--dash-texto-suave);
+}
+
+.vs-persona-tiempos {
+  padding-top: 8px;
+  border-top: 1px dashed var(--dash-borde);
+}
+
+.vs-persona-datos span,
+.vs-persona-tiempos span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vs-persona-datos strong,
+.vs-persona-tiempos strong {
+  font-weight: 600;
+  color: var(--bs-body-color);
+}
+
+.vs-persona-tiempos em {
+  font-style: normal;
+}
+
+.vs-persona-tiempos .pq-demora strong {
+  color: inherit;
+}
+
+/* Detalle completo de la persona (debajo de Entrada / Salida) */
+.vs-persona-detalle {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 18px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px dashed var(--dash-borde);
+}
+
+.vs-persona-detalle dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--dash-texto-suave);
+}
+
+.vs-persona-detalle dt svg {
+  font-size: 10px;
+  opacity: .8;
+}
+
+.vs-persona-detalle dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.vs-persona-detalle-ancho {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 575.98px) {
+  .vs-persona-detalle {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+}
+
+.vs-persona-obs {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--dash-texto-suave);
+}
+
+/* ==========================================================
    ALERTAS (SweetAlert2) - mismo estilo en todo el sistema
    Se usan desde src/utils/alertas.js
 ========================================================== */

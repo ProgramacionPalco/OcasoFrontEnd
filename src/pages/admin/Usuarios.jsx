@@ -281,8 +281,8 @@ const guardarUsuario = async ()=>{
 
     {
       name: "Acciones",
+      id: "der-acciones",
       width: "150px",
-      right: true,
       cell: (row) => (
         <div className="docs-acciones">
 

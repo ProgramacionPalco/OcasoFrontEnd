@@ -32,6 +32,7 @@ import AdministrarOrdenesCompra from "./pages/compras/AdministrarOrdenesCompra";
 import NuevaOrdenCompra from "./pages/compras/NuevaOrdenCompra";
 import ProspectosSeguimiento from "./pages/prospectos/ProspectosSeguimiento";
 import DashboardVentas from "./pages/ventas/DashboardVentas";
+import GuardiasPage from "./pages/Seguridad/GuardiasPage";
 
 import Aprobaciones from "./pages/compras/Aprobaciones";
 import Proveedores from "./pages/compras/Proveedores";
@@ -41,6 +42,10 @@ import Recepciones from "./pages/compras/Recepciones";
 import ControlRequisiciones from "./pages/compras/ControlRequisiciones";
 import ImprimirRequisicion from "./pages/compras/ImprimirRequisicion";
 
+import RecepcionPaqueteria from "./pages/Seguridad/RecepcionPaqueteria";
+import Visitantes from "./pages/Seguridad/Visitantes";
+
+import BitacoraEmpleadosPage from "./pages/Seguridad/BitacoraEmpleadosPage";
 
 import Usuarios from "./pages/admin/Usuarios";
 import NuevoUsuario from "./pages/admin/NuevoUsuario";
@@ -151,6 +156,14 @@ function App() {
               <Route path="/compras/recepciones" element={<Recepciones />}/>
 
               <Route path="/compras/control-requisiciones" element={<ControlRequisiciones />} />
+
+              <Route path="/seguridad/paqueteria" element={<RecepcionPaqueteria />} />
+
+              <Route path="/seguridad/visitantes" element={<Visitantes />} />
+
+              <Route path="/seguridad/guardias" element={<GuardiasPage />} />
+
+              <Route path="/seguridad/bitacora-empleados" element={<BitacoraEmpleadosPage />} />
 
             </Route>
             

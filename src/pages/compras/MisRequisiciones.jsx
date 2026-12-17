@@ -299,7 +299,7 @@ export default function MisRequisiciones() {
                 </strong>
             ),
             sortable: true,
-            right: true,
+            id: "der-total",
             width: "130px"
         },
 
@@ -360,8 +360,8 @@ export default function MisRequisiciones() {
                 </button>
 
             ),
-            width: "95px",
-            right: true
+            id: "der-acciones",
+            width: "95px"
         }
 
     ];

@@ -212,7 +212,7 @@ function PendientesCompra() {
                 </span>
             ),
             sortable: true,
-            right: true,
+            id: "der-total",
             width: "110px"
         },
 
@@ -282,8 +282,8 @@ function PendientesCompra() {
 
                 </div>
             ),
+            id: "der-acciones",
             width: "300px",
-            right: true,
             ignoreRowClick: true
         }
 
