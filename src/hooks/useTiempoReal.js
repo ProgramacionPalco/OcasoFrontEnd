@@ -7,6 +7,12 @@ const urlHub = (ruta) => `${String(api.defaults.baseURL).replace(/\/api\/?$/, ""
 
 const REINTENTO_MS = 15000;
 
+// Rutas que el API respondió con 404 (no tiene el canal en tiempo real).
+// Se recuerda hasta recargar la página para no repetir la petición en cada vista.
+const rutasNoDisponibles = new Set();
+const esNoEncontrado = (error) =>
+    error?.statusCode === 404 || /Status code '404'|not a SignalR endpoint/.test(String(error?.message));
+
 /**
  * Escucha un aviso en tiempo real del API (SignalR) y ejecuta `alRecibir`.
  *
@@ -27,6 +33,8 @@ export default function useTiempoReal(evento, alRecibir, { ruta = "/hubs/segurid
     });
 
     useEffect(() => {
+        if (rutasNoDisponibles.has(ruta)) return undefined;
+
         let cancelado = false;
         let reintento = null;
         let agrupador = null;
@@ -54,11 +62,14 @@ export default function useTiempoReal(evento, alRecibir, { ruta = "/hubs/segurid
             try {
                 await conexion.start();
                 if (!cancelado) setConectado(true);
-            } catch {
-                if (!cancelado) {
-                    setConectado(false);
-                    reintento = setTimeout(iniciar, REINTENTO_MS);
-                }
+            } catch (error) {
+                // 404: esta versión del API no tiene el canal en tiempo real.
+                // No se reintenta; la vista sigue actualizándose con su consulta periódica.
+                if (esNoEncontrado(error)) rutasNoDisponibles.add(ruta);
+                if (cancelado) return;
+                setConectado(false);
+                if (rutasNoDisponibles.has(ruta)) return;
+                reintento = setTimeout(iniciar, REINTENTO_MS);
             }
         };
 

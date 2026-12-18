@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import DataTable from "react-data-table-component";
 import SignatureCanvas from "react-signature-canvas";
+import { jwtDecode } from "jwt-decode";
 import {
     FaBoxOpen,
+    FaDoorOpen,
     FaBuilding,
     FaCalendarDay,
     FaCalendarWeek,
@@ -70,15 +72,47 @@ const formatoHoraSeg = (fecha) =>
 const entregaDe = (p) =>
     p?.movimientos?.find((m) => m.tipoMovimiento === "EntregaADestinatario");
 
+// Movimiento con el que el guardia entregó el paquete a recepción
+const recepcionDe = (p) =>
+    p?.movimientos?.find((m) => m.tipoMovimiento === "EntregaARecepcion");
+
+// Nombre del usuario con sesión iniciada (quien firma en recepción)
+const nombreUsuarioActual = () => {
+    try {
+        const token = localStorage.getItem("token");
+        if (!token) return "";
+        return jwtDecode(token)["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name"] || "";
+    } catch {
+        return "";
+    }
+};
+
+const fechaHora = (fecha) => (fecha ? `${formatoFecha(fecha)} · ${formatoHora(fecha)}` : null);
+
 // ==============================
 // CONFIGURACIÓN POR VISTA
 // ==============================
 
 const VISTAS = {
+    Pendiente: {
+        pestana: "Por recibir",
+        icono: <FaDoorOpen />,
+        contexto: "Paquetes que el guardia trae a recepción; firma al recibirlos",
+        indicador: "Por recibir",
+        vacio: "No hay paquetes en camino a recepción.",
+        // Solo los que van por recepción; los de entrega directa los entrega el guardia
+        incluir: (p) => p.tipoEntrega === "Recepcion",
+        filtros: [
+            { valor: "Todos", texto: "Por recibir", icono: <FaDoorOpen />, tono: "primary", cumple: () => true },
+            { valor: "Hoy", texto: "Llegaron hoy", icono: <FaCalendarDay />, tono: "info", cumple: (p) => esHoy(p.fechaRecepcion) },
+            { valor: "Inspeccionados", texto: "Inspeccionados", icono: <FaCheckCircle />, tono: "success", cumple: (p) => p.inspeccionado },
+            { valor: "SinInspeccion", texto: "Sin inspección", icono: <FaExclamationTriangle />, tono: "warning", cumple: (p) => !p.inspeccionado }
+        ]
+    },
     EnRecepcion: {
         pestana: "En recepción",
         icono: <FaBoxOpen />,
-        contexto: "Paquetes recibidos en caseta pendientes de entregar",
+        contexto: "Paquetes en recepción pendientes de entregar al destinatario",
         indicador: "Pendientes de entrega",
         vacio: "No hay paquetes pendientes de entrega.",
         filtros: [
@@ -160,7 +194,8 @@ const RecepcionPaqueteria = () => {
     const [paquetes, setPaquetes] = useState([]);
     const [cargando, setCargando] = useState(false);
     const [paqueteSeleccionado, setPaqueteSeleccionado] = useState(null);
-    const [estatusVista, setEstatusVista] = useState("EnRecepcion");
+    const [nombreRecibe, setNombreRecibe] = useState("");
+    const [estatusVista, setEstatusVista] = useState("Pendiente");
     const [ultimaActualizacion, setUltimaActualizacion] = useState(null);
 
     const [busqueda, setBusqueda] = useState("");
@@ -181,7 +216,8 @@ const RecepcionPaqueteria = () => {
             const response = await obtenerPaqueteria(estatus);
             if (estatus !== estatusRef.current) return;
 
-            setPaquetes(response.data);
+            const incluir = VISTAS[estatus]?.incluir;
+            setPaquetes(incluir ? response.data.filter(incluir) : response.data);
             setUltimaActualizacion(new Date());
 
         } catch (error) {
@@ -211,16 +247,40 @@ const RecepcionPaqueteria = () => {
         !paqueteSeleccionado
     );
 
+    // Abre el detalle; quién recibe se precarga según el paso:
+    // recepción -> usuario con sesión, entrega -> destinatario del paquete
+    const abrirPaquete = (paquete) => {
+        setNombreRecibe(
+            paquete.estatus === "Pendiente"
+                ? nombreUsuarioActual()
+                : paquete.estatus === "EnRecepcion" ? (paquete.destinatario ?? "") : ""
+        );
+        setPaqueteSeleccionado(paquete);
+    };
+
     const guardarFirma = async () => {
-        if (!firmaRef.current || firmaRef.current.isEmpty()) {
+        if (!paqueteSeleccionado) return;
+        const enRecepcion = paqueteSeleccionado.estatus === "Pendiente";
+
+        if (!nombreRecibe.trim()) {
             alertaAviso(
-                "Falta la firma",
-                "Es necesario capturar la firma del destinatario."
+                "Falta el nombre",
+                enRecepcion
+                    ? "Escribe el nombre de quien recibe en recepción."
+                    : "Escribe el nombre de quien recibe el paquete."
             );
             return;
         }
 
-        if (!paqueteSeleccionado) return;
+        if (!firmaRef.current || firmaRef.current.isEmpty()) {
+            alertaAviso(
+                "Falta la firma",
+                enRecepcion
+                    ? "Es necesario capturar la firma de quien recibe en recepción."
+                    : "Es necesario capturar la firma del destinatario."
+            );
+            return;
+        }
 
         try {
             setGuardandoFirma(true);
@@ -231,20 +291,34 @@ const RecepcionPaqueteria = () => {
             const archivo = new File([blob], "firma.png", {
                 type: "image/png"
             });
+            
+            await registrarFirmaPaqueteria(paqueteSeleccionado.id, archivo, {
+                nombreRecibe: nombreRecibe,
+                tipoMovimiento: enRecepcion
+                    ? "EntregaARecepcion"
+                    : "EntregaADestinatario"
+            });
 
-            await registrarFirmaPaqueteria(paqueteSeleccionado.id, archivo);
-
-            alertaExito(
-                "Entrega registrada",
-                "La firma se guardó y el paquete fue marcado como entregado."
-            );
+            if (enRecepcion) {
+                alertaExito(
+                    "Paquete recibido en recepción",
+                    "La firma se guardó. El paquete pasó a «En recepción» para entregarlo a su destinatario."
+                );
+            } else {
+                alertaExito(
+                    "Entrega registrada",
+                    "La firma se guardó y el paquete fue marcado como entregado."
+                );
+            }
 
             setPaqueteSeleccionado(null);
             await cargarPaquetes();
         } catch (error) {
             console.error("Error al guardar firma:", error);
             alertaError(
-                "No fue posible registrar la entrega",
+                enRecepcion
+                    ? "No fue posible registrar la recepción"
+                    : "No fue posible registrar la entrega",
                 error.response?.data?.mensaje ||
                     "Verifica la conexión e intenta nuevamente."
             );
@@ -442,10 +516,21 @@ const RecepcionPaqueteria = () => {
                         className="btn dash-btn-tabla dash-btn-suave pq-btn-recibir"
                         onClick={(e) => {
                             e.stopPropagation();
-                            setPaqueteSeleccionado(row);
+                            abrirPaquete(row);
                         }}
                     >
                         <FaEye /> Ver
+                    </button>
+                ) : row.estatus === "Pendiente" ? (
+                    <button
+                        type="button"
+                        className="btn btn-primary dash-btn-tabla pq-btn-recibir"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            abrirPaquete(row);
+                        }}
+                    >
+                        <FaClipboardCheck /> Recibir
                     </button>
                 ) : (
                     <button
@@ -453,10 +538,10 @@ const RecepcionPaqueteria = () => {
                         className="btn btn-primary dash-btn-tabla pq-btn-recibir"
                         onClick={(e) => {
                             e.stopPropagation();
-                            setPaqueteSeleccionado(row);
+                            abrirPaquete(row);
                         }}
                     >
-                        <FaClipboardCheck /> Recibir
+                        <FaHandHolding /> Entregar
                     </button>
                 ),
             id: "der-acciones",
@@ -467,6 +552,9 @@ const RecepcionPaqueteria = () => {
     const p = paqueteSeleccionado;
     const entregaSeleccionado = entregaDe(p);
     const yaEntregado = p?.estatus === "Entregada";
+    // Paso de recepción: el guardia trae el paquete y firma quien recibe en recepción
+    const pasoRecepcion = p?.estatus === "Pendiente";
+    const recepcionSeleccionado = recepcionDe(p);
     const diasSeleccionado = p ? diasDesde(p.fechaRecepcion) : 0;
 
     return (
@@ -640,7 +728,7 @@ const RecepcionPaqueteria = () => {
                     paginationComponentOptions={paginacionEs}
                     highlightOnHover
                     pointerOnHover
-                    onRowClicked={setPaqueteSeleccionado}
+                    onRowClicked={abrirPaquete}
                     responsive
                     persistTableHead
                     customStyles={estilosTabla}
@@ -688,11 +776,13 @@ const RecepcionPaqueteria = () => {
 
                             <div className="modal-header rd-modal-header pq-modal-header">
                                 <span className="nc-form-icono">
-                                    {yaEntregado ? <FaCheckCircle /> : <FaBoxOpen />}
+                                    {yaEntregado ? <FaCheckCircle /> : pasoRecepcion ? <FaDoorOpen /> : <FaBoxOpen />}
                                 </span>
                                 <div className="pq-modal-titulo">
                                     <h5 className="modal-title">
-                                        {yaEntregado ? "Paquete entregado" : "Entrega de paquete"}
+                                        {yaEntregado
+                                            ? "Paquete entregado"
+                                            : pasoRecepcion ? "Recepción de paquete" : "Entrega de paquete"}
                                         {p.folio && <span className="mr-folio ms-2">{p.folio}</span>}
                                     </h5>
                                     <div className="rd-modal-sub">
@@ -751,6 +841,40 @@ const RecepcionPaqueteria = () => {
                                         </div>
                                     </div>
 
+                                    {recepcionSeleccionado && (
+                                        <div className="col-12">
+                                            <div className="pv-tarjeta">
+                                                <header className="pv-tarjeta-header">
+                                                    <h6><FaDoorOpen /> Recepción</h6>
+                                                </header>
+                                                <dl className="pv-datos">
+                                                    <Dato etiqueta="Recibió en recepción">
+                                                        {recepcionSeleccionado.nombreRecibe || <Vacio />}
+                                                    </Dato>
+                                                    <Dato etiqueta="Fecha">
+                                                        {fechaHora(recepcionSeleccionado.fechaMovimiento) || <Vacio />}
+                                                    </Dato>
+                                                    <Dato etiqueta="Entregó (caseta)">
+                                                        {recepcionSeleccionado.usuarioEntrega || recepcionSeleccionado.nombreEntrega || <Vacio />}
+                                                    </Dato>
+                                                    <Dato etiqueta="Firma">
+                                                        {recepcionSeleccionado.firmaRuta ? (
+                                                            <span className="estatus-pastilla dash-tono-success">
+                                                                <span className="estatus-punto" />
+                                                                Firma registrada
+                                                            </span>
+                                                        ) : (
+                                                            <span className="estatus-pastilla dash-tono-warning">
+                                                                <span className="estatus-punto" />
+                                                                Sin firma
+                                                            </span>
+                                                        )}
+                                                    </Dato>
+                                                </dl>
+                                            </div>
+                                        </div>
+                                    )}
+
                                     {yaEntregado ? (
                                         <div className="col-12">
                                             <div className="pv-tarjeta pq-entregado">
@@ -794,7 +918,10 @@ const RecepcionPaqueteria = () => {
                                         <div className="col-12">
                                             <div className="pv-tarjeta">
                                                 <header className="pv-tarjeta-header">
-                                                    <h6><FaSignature /> Firma del destinatario</h6>
+                                                    <h6>
+                                                        <FaSignature />{" "}
+                                                        {pasoRecepcion ? "Firma de recibido en recepción" : "Firma del destinatario"}
+                                                    </h6>
                                                     <button
                                                         type="button"
                                                         className="btn btn-sm btn-link pq-firma-limpiar"
@@ -804,13 +931,31 @@ const RecepcionPaqueteria = () => {
                                                         <FaEraser /> Limpiar
                                                     </button>
                                                 </header>
+                                                <div className="pq-recibe">
+                                                    <label className="form-label" htmlFor="pq-nombre-recibe">
+                                                        {pasoRecepcion ? "Recibe en recepción" : "Recibe"}{" "}
+                                                        <span className="text-danger">*</span>
+                                                    </label>
+                                                    <input
+                                                        id="pq-nombre-recibe"
+                                                        type="text"
+                                                        className="form-control"
+                                                        value={nombreRecibe}
+                                                        onChange={(e) => setNombreRecibe(e.target.value)}
+                                                        placeholder={pasoRecepcion ? "Nombre de quien recibe en recepción" : "Nombre de quien recibe el paquete"}
+                                                        maxLength={200}
+                                                        disabled={guardandoFirma}
+                                                    />
+                                                </div>
                                                 <div className="pq-firma">
                                                     <SignatureCanvas
                                                         ref={firmaRef}
                                                         penColor="#111"
                                                         canvasProps={{
                                                             className: "pq-firma-lienzo",
-                                                            "aria-label": "Recuadro para la firma del destinatario"
+                                                            "aria-label": pasoRecepcion
+                                                                ? "Recuadro para la firma de recibido en recepción"
+                                                                : "Recuadro para la firma del destinatario"
                                                         }}
                                                     />
                                                     <span className="pq-firma-linea" aria-hidden="true">
@@ -818,7 +963,9 @@ const RecepcionPaqueteria = () => {
                                                     </span>
                                                 </div>
                                                 <p className="pq-firma-ayuda">
-                                                    Pide al destinatario que firme dentro del recuadro con el dedo o el mouse.
+                                                    {pasoRecepcion
+                                                        ? "Firma de recibido cuando el guardia te entregue el paquete, dentro del recuadro con el dedo o el mouse."
+                                                        : "Pide al destinatario que firme dentro del recuadro con el dedo o el mouse."}
                                                 </p>
                                             </div>
                                         </div>
@@ -849,7 +996,9 @@ const RecepcionPaqueteria = () => {
                                         ) : (
                                             <FaSignature className="me-2" />
                                         )}
-                                        {guardandoFirma ? "Guardando..." : "Confirmar entrega"}
+                                        {guardandoFirma
+                                            ? "Guardando..."
+                                            : pasoRecepcion ? "Confirmar recepción" : "Confirmar entrega"}
                                     </button>
                                 )}
                             </div>

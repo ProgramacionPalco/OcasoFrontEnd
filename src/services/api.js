@@ -172,9 +172,15 @@ export const obtenerPaqueteriaPorId = (id) =>
 export const registrarMovimientoPaqueteria = (id, datos) =>
     api.post(`/seguridad-palco/paqueteria/${id}/movimientos`, datos);
 
-export const registrarFirmaPaqueteria = (id, archivo) => {
+// Firma de quien recibe. El API decide el movimiento según el estatus:
+// Pendiente (vía recepción) -> recibe recepción; EnRecepcion -> recibe el destinatario.
+// datos: { nombreRecibe, nombreEntrega, observaciones } (opcionales)
+export const registrarFirmaPaqueteria = (id, archivo, datos = {}) => {
     const formData = new FormData();
     formData.append("archivo", archivo);
+    Object.entries(datos).forEach(([campo, valor]) => {
+        if (valor != null && String(valor).trim() !== "") formData.append(campo, String(valor).trim());
+    });
 
     return api.post(
         `/seguridad-palco/paqueteria/${id}/firma`,

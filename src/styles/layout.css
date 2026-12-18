@@ -12980,6 +12980,18 @@ body > div > .rs__menu {
   color: var(--dash-texto-suave);
 }
 
+/* Nombre de quien recibe (arriba del recuadro de firma) */
+.pq-recibe {
+  margin: 14px 18px 0;
+}
+
+.pq-recibe .form-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--dash-texto-suave);
+  margin-bottom: 6px;
+}
+
 /* Bloque de entrega en el historial */
 .pq-entregado {
   border-left: 4px solid var(--bs-success);

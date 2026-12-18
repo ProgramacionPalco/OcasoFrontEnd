@@ -832,16 +832,16 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
                             </li>
                         )}
 
-                        {tienePermiso("/seguridad/paqueteria/recepcion") && (
-                            <li>
-                                <NavLink
-                                    to="/seguridad/paqueteria/recepcion"
-                                    className="menu-link"
-                                >
-                                    <FaBoxOpen className="icon" />
-                                    Recepción de paquetes
-                                </NavLink>
-                            </li>
+                        {tienePermiso("/seguridad/bitacora-empleados") && (
+                          <li>
+                              <NavLink
+                                  to="/seguridad/bitacora-empleados"
+                                  className="menu-link"
+                              >
+                                  <FaClipboardList className="icon" />
+                                  Bitácora de empleados
+                              </NavLink>
+                          </li>
                         )}
 
                         {tienePermiso("/seguridad/guardias") && (
@@ -852,18 +852,6 @@ function Sidebar({ collapsed, setCollapsed, mobileOpen, setMobileOpen}){
                               >
                                   <FaUserShield className="icon" />
                                   Guardias
-                              </NavLink>
-                          </li>
-                        )}
-
-                        {tienePermiso("/seguridad/bitacora-empleados") && (
-                          <li>
-                              <NavLink
-                                  to="/seguridad/bitacora-empleados"
-                                  className="menu-link"
-                              >
-                                  <FaClipboardList className="icon" />
-                                  Bitácora de empleados
                               </NavLink>
                           </li>
                         )}
